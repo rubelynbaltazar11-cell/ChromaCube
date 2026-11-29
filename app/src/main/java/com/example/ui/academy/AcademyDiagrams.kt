@@ -163,8 +163,6 @@ private fun Lesson3DCubeDiagram(step: AcademyStep) {
         ) {
             Interactive3DCubeCanvas(
                 netState = appliedNet,
-                activeMove = activeMove,
-                activeMoveFraction = activeFrac,
                 yawDeg = -34f,
                 pitchDeg = 25f,
                 onOrbitDelta = { _, _ -> },
