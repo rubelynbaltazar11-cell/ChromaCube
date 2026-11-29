@@ -348,7 +348,7 @@ internal fun ScrambleDisplayCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = formattedScramble,
+                    text = rawScramble,
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontSize = when {
                             centeredLandscape -> 14.sp
