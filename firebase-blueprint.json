@@ -1,0 +1,132 @@
+{
+  "entities": {
+    "CubeSession": {
+      "title": "CubeSession",
+      "description": "A speedcubing practice session tied to a specific puzzle event.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Session display name (1 to 60 characters)."
+        },
+        "puzzleType": {
+          "type": "string",
+          "enum": ["CUBE_3X3", "CUBE_2X2", "CUBE_4X4", "CUBE_5X5", "CUBE_3X3_OH", "CUBE_3X3_BLD", "PYRAMINX", "SKEWB"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "name", "puzzleType", "createdAt", "updatedAt"]
+    },
+    "CubeSolve": {
+      "title": "CubeSolve",
+      "description": "A timed speedcubing solve belonging to a user session.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "sessionId": {
+          "type": "string",
+          "description": "Parent CubeSession document ID."
+        },
+        "puzzleType": {
+          "type": "string",
+          "enum": ["CUBE_3X3", "CUBE_2X2", "CUBE_4X4", "CUBE_5X5", "CUBE_3X3_OH", "CUBE_3X3_BLD", "PYRAMINX", "SKEWB"]
+        },
+        "rawTimeMs": {
+          "type": "integer",
+          "description": "Raw solve duration in milliseconds."
+        },
+        "penalty": {
+          "type": "string",
+          "enum": ["NONE", "PLUS_TWO", "DNF"]
+        },
+        "scramble": {
+          "type": "string",
+          "description": "WCA scramble notation string."
+        },
+        "splitsMs": {
+          "type": "array",
+          "description": "Optional multi-phase split durations in milliseconds (max 8)."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional user note or tag (max 200 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "sessionId", "puzzleType", "rawTimeMs", "penalty", "scramble", "createdAt", "updatedAt"]
+    },
+    "AlgProgress": {
+      "title": "AlgProgress",
+      "description": "Per-user CFOP algorithm mastery and drill progress.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["NEW", "LEARNING", "MASTERED"]
+        },
+        "practiceCount": {
+          "type": "integer",
+          "description": "Total completed practice reps."
+        },
+        "bestDrillMs": {
+          "type": "integer",
+          "description": "Fastest drill execution in milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "status", "practiceCount", "bestDrillMs", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/CubeSession" },
+      "description": "User-owned speedcubing sessions."
+    },
+    "/users/{userId}/solves/{solveId}": {
+      "schema": { "$ref": "#/entities/CubeSolve" },
+      "description": "User-owned timed solves."
+    },
+    "/users/{userId}/algProgress/{algId}": {
+      "schema": { "$ref": "#/entities/AlgProgress" },
+      "description": "User-owned CFOP algorithm mastery records."
+    }
+  }
+}

@@ -1,0 +1,422 @@
+package com.example
+
+import android.app.Application
+import android.app.WallpaperManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.local.CubeDatabase
+import com.example.data.local.LocalCubeRepository
+import com.example.data.preferences.OrientationMode
+import com.example.data.preferences.SettingsDataStore
+import com.example.data.preferences.TimerSettings
+import com.example.ui.FeedbackController
+import com.example.ui.MainViewModel
+import com.example.ui.TimerPhase
+import com.example.ui.components.LiveRgbBackdrop
+import com.example.ui.components.RgbText
+import com.example.ui.components.rememberRgbPhase
+import com.example.ui.lab.LabScreen
+import com.example.ui.settings.SettingsSheet
+import com.example.ui.solves.SolvesScreen
+import com.example.ui.stats.StatsScreen
+import com.example.ui.theme.ChromaCubeTheme
+import com.example.ui.theme.RgbScope
+import com.example.ui.timer.TimerScreen
+import com.example.wallpaper.ChromaRgbWallpaperService
+import kotlinx.coroutines.launch
+
+private enum class AppDestination(
+    val titleRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+) {
+    TIMER(R.string.nav_timer, Icons.Filled.Timer, Icons.Outlined.Timer),
+    SOLVES(
+        R.string.nav_solves,
+        Icons.AutoMirrored.Filled.FormatListBulleted,
+        Icons.AutoMirrored.Outlined.FormatListBulleted,
+    ),
+    STATS(R.string.nav_stats, Icons.Filled.BarChart, Icons.Outlined.BarChart),
+    LAB(R.string.nav_lab, Icons.Filled.Science, Icons.Outlined.Science),
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            AppRoot(
+                onKeepScreenOnChanged = { keepOn ->
+                    if (keepOn) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                },
+                onOrientationModeChanged = { mode ->
+                    val target = when (mode) {
+                        OrientationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        OrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                        OrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    }
+                    if (requestedOrientation != target) {
+                        requestedOrientation = target
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+fun AppRoot(
+    onKeepScreenOnChanged: (Boolean) -> Unit = {},
+    onOrientationModeChanged: (OrientationMode) -> Unit = {},
+) {
+    val context = LocalContext.current
+    val app = context.applicationContext as Application
+    val settingsStore = remember(app) { SettingsDataStore(app) }
+    val preAuthSettings by settingsStore.settingsFlow.collectAsStateWithLifecycle(
+        initialValue = TimerSettings()
+    )
+
+    val repository = remember(app) {
+        val db = CubeDatabase.getInstance(app)
+        LocalCubeRepository(
+            dao = db.cubeDao(),
+            settingsStore = settingsStore,
+        )
+    }
+
+    val viewModel: MainViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                MainViewModel(
+                    repository = repository,
+                    feedback = FeedbackController(app),
+                )
+            }
+        },
+    )
+
+    ChromaCubeTheme(
+        darkTheme = preAuthSettings.darkMode,
+        rgbPreset = preAuthSettings.rgbPreset,
+    ) {
+        ChromaCubeApp(
+            viewModel = viewModel,
+            onKeepScreenOnChanged = onKeepScreenOnChanged,
+            onOrientationModeChanged = onOrientationModeChanged,
+        )
+    }
+}
+
+@Composable
+private fun ChromaCubeApp(
+    viewModel: MainViewModel,
+    onKeepScreenOnChanged: (Boolean) -> Unit,
+    onOrientationModeChanged: (OrientationMode) -> Unit,
+) {
+    val context = LocalContext.current
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val timerState by viewModel.timerState.collectAsStateWithLifecycle()
+    val sessions by viewModel.sessions.collectAsStateWithLifecycle()
+    val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
+    val activePuzzle by viewModel.activePuzzleType.collectAsStateWithLifecycle()
+    val solves by viewModel.solves.collectAsStateWithLifecycle()
+    val stats by viewModel.sessionStats.collectAsStateWithLifecycle()
+    val algProgress by viewModel.algProgress.collectAsStateWithLifecycle()
+    val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
+
+    DisposableEffect(settings.keepScreenOn) {
+        onKeepScreenOnChanged(settings.keepScreenOn)
+        onDispose { }
+    }
+
+    DisposableEffect(settings.orientationMode) {
+        onOrientationModeChanged(settings.orientationMode)
+        onDispose { }
+    }
+
+    val rgbPhase = rememberRgbPhase(settings.rgbSpeed)
+    var currentDestination by rememberSaveable { mutableStateOf(AppDestination.TIMER) }
+    var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(errorMessage) {
+        val message = errorMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        viewModel.clearErrorMessage()
+    }
+
+    if (currentDestination != AppDestination.TIMER) {
+        BackHandler {
+            currentDestination = AppDestination.TIMER
+        }
+    }
+
+    val isZen = currentDestination == AppDestination.TIMER &&
+        (timerState.phase == TimerPhase.RUNNING ||
+            timerState.phase == TimerPhase.HOLDING ||
+            timerState.phase == TimerPhase.READY)
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        if (settings.liveWallpaperEnabled) {
+            LiveRgbBackdrop(
+                preset = settings.rgbPreset,
+                phase = rgbPhase,
+                darkMode = settings.darkMode,
+            )
+        }
+        val useNavRail = maxWidth >= 600.dp
+
+        Scaffold(
+            containerColor = if (settings.liveWallpaperEnabled) {
+                Color.Transparent
+            } else {
+                MaterialTheme.colorScheme.background
+            },
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                if (!useNavRail) {
+                    AnimatedVisibility(
+                        visible = !isZen,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                    ) {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            windowInsets = WindowInsets.navigationBars,
+                        ) {
+                            AppDestination.entries.forEach { dest ->
+                                val selected = currentDestination == dest
+                                val label = stringResource(dest.titleRes)
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { currentDestination = dest },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = label,
+                                        )
+                                    },
+                                    label = {
+                                        RgbText(
+                                            text = label,
+                                            preset = settings.rgbPreset,
+                                            phase = rgbPhase,
+                                            enabled = selected && settings.rgbScope == RgbScope.FULL_NEON,
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("nav_${dest.name.lowercase()}"),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                if (useNavRail && !isZen) {
+                    NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+                        AppDestination.entries.forEach { dest ->
+                            val selected = currentDestination == dest
+                            val label = stringResource(dest.titleRes)
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { currentDestination = dest },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = label,
+                                    )
+                                },
+                                label = { Text(label) },
+                                modifier = Modifier.testTag("rail_${dest.name.lowercase()}"),
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    when (currentDestination) {
+                        AppDestination.TIMER -> TimerScreen(
+                            timerState = timerState,
+                            settings = settings,
+                            activeSession = activeSession,
+                            sessions = sessions,
+                            solves = solves,
+                            activePuzzle = activePuzzle,
+                            stats = stats,
+                            rgbPhase = rgbPhase,
+                            onPadPressDown = viewModel::onPadPressDown,
+                            onPadRelease = viewModel::onPadRelease,
+                            onCancelInspection = viewModel::cancelInspectionOrReset,
+                            onNewScramble = { viewModel.generateNewScramble() },
+                            onCustomScramble = viewModel::setCustomScramble,
+                            onTogglePenalty = viewModel::toggleLastSolvePenalty,
+                            onDeleteLastSolve = viewModel::deleteLastSolve,
+                            onSaveLastNote = { note ->
+                                timerState.lastSolveId?.let { id ->
+                                    viewModel.updateSolveNote(id, note)
+                                }
+                            },
+                            onCycleRgb = viewModel::cycleRgbPreset,
+                            onOpenSettings = { showSettingsSheet = true },
+                            onSelectSession = viewModel::selectSession,
+                            onCreateSession = viewModel::createSession,
+                            onToggleShowNet = viewModel::setShowCubeNet,
+                            onUpdateSolvePenalty = viewModel::updateSolvePenalty,
+                            onDeleteSolveById = viewModel::deleteSolve,
+                            onOpenHistoryTab = { currentDestination = AppDestination.SOLVES },
+                            onShowMessage = { msg ->
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            },
+                        )
+                        AppDestination.SOLVES -> SolvesScreen(
+                            solves = solves,
+                            stats = stats,
+                            settings = settings,
+                            sessionName = activeSession?.name ?: "Main 3x3",
+                            rgbPhase = rgbPhase,
+                            onUpdatePenalty = viewModel::updateSolvePenalty,
+                            onUpdateNote = viewModel::updateSolveNote,
+                            onDeleteSolve = viewModel::deleteSolve,
+                            onAddManualSolve = viewModel::addManualSolve,
+                        )
+                        AppDestination.STATS -> StatsScreen(
+                            solves = solves,
+                            stats = stats,
+                            settings = settings,
+                            sessionName = activeSession?.name ?: "Main 3x3",
+                            rgbPhase = rgbPhase,
+                        )
+                        AppDestination.LAB -> LabScreen(
+                            settings = settings,
+                            algProgress = algProgress,
+                            rgbPhase = rgbPhase,
+                            onSetAlgStatus = viewModel::setAlgStatus,
+                            onRecordAlgPractice = viewModel::recordAlgPractice,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSettingsSheet) {
+        SettingsSheet(
+            settings = settings,
+            sessions = sessions,
+            activeSession = activeSession,
+            rgbPhase = rgbPhase,
+            onDismiss = { showSettingsSheet = false },
+            onSelectRgbPreset = viewModel::setRgbPreset,
+            onSelectRgbSpeed = viewModel::setRgbSpeed,
+            onSelectRgbScope = viewModel::setRgbScope,
+            onSelectHoldDelay = viewModel::setHoldDelay,
+            onToggleInspection = viewModel::setInspectionEnabled,
+            onToggleInspectionAlerts = viewModel::setInspectionAlerts,
+            onToggleThreeDecimals = viewModel::setThreeDecimals,
+            onSelectMultiPhase = viewModel::setMultiPhaseCount,
+            onToggleHaptics = viewModel::setHaptics,
+            onToggleKeepScreenOn = viewModel::setKeepScreenOn,
+            onToggleDarkMode = viewModel::setDarkMode,
+            onToggleGhostPace = viewModel::setShowGhostPace,
+            onToggleLiveWallpaper = viewModel::setLiveWallpaperEnabled,
+            onSelectOrientation = viewModel::setOrientationMode,
+            onSetSystemLiveWallpaper = {
+                showSettingsSheet = false
+                val component = ComponentName(context, ChromaRgbWallpaperService::class.java)
+                val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).apply {
+                    putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, component)
+                }
+                try {
+                    context.startActivity(intent)
+                } catch (_: Exception) {
+                    try {
+                        context.startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
+                    } catch (_: Exception) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                "Live wallpaper picker unavailable here; in-app RGB live wallpaper stays active!"
+                            )
+                        }
+                    }
+                }
+            },
+            onRenameSession = viewModel::renameSession,
+            onDeleteSession = viewModel::deleteSession,
+            onClearCurrentSession = viewModel::clearCurrentSessionSolves,
+        )
+    }
+}

@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">ChromaCube</string>
+    <string name="nav_timer">Timer</string>
+    <string name="nav_solves">Solves</string>
+    <string name="nav_stats">Stats</string>
+    <string name="nav_lab">Lab</string>
+    <string name="hold_to_start_hint">Hold anywhere to ready</string>
+    <string name="release_to_start">Release to start</string>
+    <string name="tap_to_stop">Tap anywhere to stop</string>
+    <string name="tap_for_next_phase">Tap for next split</string>
+    <string name="inspection_active">Inspection</string>
+    <string name="new_pb_banner">NEW PERSONAL BEST</string>
+    <string name="empty_solves_title">No solves yet</string>
+    <string name="empty_solves_subtitle">Hold the timer arena or tap + to log your first solve.</string>
+    <string name="empty_stats_title">Solve to unlock analytics</string>
+    <string name="empty_stats_subtitle">Complete at least 5 solves in this session to plot Ao5, Ao12, and distribution charts.</string>
+    <string name="settings_title">RGB &amp; Timer Studio</string>
+    <string name="live_wallpaper_label">ChromaCube RGB</string>
+    <string name="live_wallpaper_description">Animated Obsidian RGB spectrum wave and rotating speedcube wireframe.</string>
+</resources>

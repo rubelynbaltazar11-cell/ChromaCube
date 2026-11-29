@@ -1,0 +1,59 @@
+package com.example.data.local
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "sessions")
+data class CubeSessionEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val puzzleType: String = "CUBE_3X3",
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "solves",
+    foreignKeys = [
+        ForeignKey(
+            entity = CubeSessionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["sessionId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [
+        Index(value = ["sessionId", "createdAtMs"]),
+    ],
+)
+data class CubeSolveEntity(
+    @PrimaryKey val id: String,
+    val sessionId: String,
+    val puzzleType: String = "CUBE_3X3",
+    val rawTimeMs: Long = 0L,
+    val penalty: String = "NONE",
+    val scramble: String = "",
+    val splitsCsv: String = "",
+    val note: String = "",
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = System.currentTimeMillis(),
+) {
+    val splitsMs: List<Long>
+        get() = if (splitsCsv.isBlank()) {
+            emptyList()
+        } else {
+            splitsCsv.split(",").mapNotNull { it.trim().toLongOrNull() }
+        }
+}
+
+@Entity(tableName = "alg_progress")
+data class AlgProgressEntity(
+    @PrimaryKey val id: String,
+    val status: String = "NEW",
+    val practiceCount: Long = 0L,
+    val bestDrillMs: Long = 0L,
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = System.currentTimeMillis(),
+)

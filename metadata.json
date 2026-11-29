@@ -1,0 +1,6 @@
+{
+  "name": "ChromaCube",
+  "description": "RGB speedcubing timer inspired by Cubic Timer and CubePulse with WCA scrambles, live cube net, multi-phase splits, analytics, and cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
