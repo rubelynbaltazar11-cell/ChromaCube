@@ -70,8 +70,36 @@ function stopSolve(){cancelAnimationFrame(rafId);const ms=Math.round(performance
 pad.addEventListener('pointerdown',e=>{e.preventDefault();if(state==='RUNNING'){stopSolve();return;}if(state==='IDLE'){if(inspectionOn)startInspection();else beginHold();}else if(state==='INSPECTING')beginHold();});
 pad.addEventListener('pointerup',e=>{e.preventDefault();clearTimeout(holdTimer);if(state==='READY')startSolve();else if(state==='HOLDING'){state=inspectionOn?'INSPECTING':'IDLE';pad.className=inspectionOn?'timer-pad inspecting':'timer-pad'+(rgbOn?' rgb-on':'');}});
 newScramble();updateMiniStats();
-  <div id="toast" class="toast"></div>
-  <script src="cube.js"></script>
-  <script src="app.js"></script>
-</body>
-</html>
+
+let puzzle='3x3',inspectionOn=true,rgbOn=true,showNet=true,state='IDLE',holdTimer=null,rafId=null,inspInt=null,startTime=0,inspStart=0,sp8=false,sp12=false,curScramble='';
+let solves=JSON.parse(localStorage.getItem('chromacube_ios_v2')||'[]');
+const pad=document.getElementById('timerPad'),disp=document.getElementById('timeDisplay'),hint=document.getElementById('hintText');
+function showToast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1600);}
+function speak(m){if('speechSynthesis' in window){window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(m);u.rate=1.1;window.speechSynthesis.speak(u);}}
+function switchTab(id,el){document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));if(el)el.classList.add('active');document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById('view-'+id).classList.add('active');if(id==='solves')renderSolves();if(id==='stats')renderStats();if(id==='lab')renderLab('OLL',document.querySelector('.tab-btn'));}
+function toggleRgb(){rgbOn=!rgbOn;pad.classList.toggle('rgb-on',rgbOn);showToast(rgbOn?'RGB Glow On':'RGB Glow Off');}
+function toggleNet(){showNet=!showNet;document.getElementById('cubeNet').classList.toggle('hidden',!showNet);document.getElementById('eyeBtn').classList.toggle('active',showNet);}
+function toggleInspection(){inspectionOn=!inspectionOn;const b=document.getElementById('inspBadge');b.classList.toggle('off',!inspectionOn);b.textContent=inspectionOn?'15s':'OFF';hint.textContent=inspectionOn?'Tap anywhere for 15s WCA inspection':'Hold screen to start timer';}
+function copyScramble(){if(navigator.clipboard)navigator.clipboard.writeText(curScramble);showToast('Scramble copied');}
+function editScramble(){const s=prompt('Enter custom scramble:',curScramble);if(s&&s.trim()){curScramble=s.trim();document.getElementById('scrambleMoves').textContent=curScramble;drawNet(curScramble);}}
+function newScramble(){curScramble=genScramble(puzzle);document.getElementById('scrambleMoves').textContent=curScramble;drawNet(curScramble);}
+function changePuzzle(){puzzle=document.getElementById('puzzleSelect').value;document.getElementById('puzzleTag').textContent=puzzle;document.getElementById('wcaBadge').textContent='WCA '+puzzle;newScramble();updateMiniStats();}
+function fmt(ms){if(ms===null)return'DNF';const s=ms/1000;if(s<60)return s.toFixed(2);const m=Math.floor(s/60);return m+':'+(s%60).toFixed(2).padStart(5,'0');}
+function effTime(x){return x.dnf?null:(x.t+(x.p2?2000:0));}
+function calcAvg(arr,n){if(arr.length<n)return'-';const sub=arr.slice(-n);const dnfs=sub.filter(x=>x===null).length;if(dnfs>=2)return'DNF';const clean=sub.map(x=>x===null?Infinity:x).sort((a,b)=>a-b).slice(1,-1);return fmt(clean.reduce((a,b)=>a+b,0)/clean.length);}
+function updateMiniStats(){const f=solves.filter(x=>x.p===puzzle).map(effTime);const valid=f.filter(x=>x!==null);document.getElementById('mCount').textContent=f.length;document.getElementById('mBest').textContent=valid.length?fmt(Math.min(...valid)):'-';document.getElementById('mAo5').textContent=calcAvg(f,5);document.getElementById('mAo12').textContent=calcAvg(f,12);}
+function renderSolves(){const box=document.getElementById('solvesList');const list=solves.map((x,i)=>({...x,idx:i})).filter(x=>x.p===puzzle).reverse();if(!list.length){box.innerHTML='<div style="color:var(--muted);text-align:center;padding:20px;">No solves recorded for '+puzzle+'</div>';return;}box.innerHTML=list.map((x,n)=>`<div class="solve-row"><div><b>#${list.length-n}</b> &nbsp; ${fmt(effTime(x))}${x.p2?'+':''}</div><div><button class="chip-btn" onclick="toggleP2(${x.idx})">+2</button><button class="chip-btn" onclick="toggleDnf(${x.idx})">DNF</button><button class="chip-btn" onclick="delSolve(${x.idx})">✕</button></div></div>`).join('');}
+function toggleP2(i){const item=solves.at(i);item.p2=!item.p2;item.dnf=false;save();renderSolves();}
+function toggleDnf(i){const item=solves.at(i);item.dnf=!item.dnf;item.p2=false;save();renderSolves();}
+function delSolve(i){solves.splice(i,1);save();renderSolves();}
+function save(){localStorage.setItem('chromacube_ios_v2',JSON.stringify(solves));updateMiniStats();}
+function renderStats(){const f=solves.filter(x=>x.p===puzzle).map(effTime);const valid=f.filter(x=>x!==null);const mean=valid.length?fmt(valid.reduce((a,b)=>a+b,0)/valid.length):'-';document.getElementById('statsPanel').innerHTML=`<h3 style="margin:0 0 10px 0;">${puzzle} Session Stats</h3><div class="solve-row"><span>Total Solves</span><b>${f.length}</b></div><div class="solve-row"><span>Best Single</span><b>${valid.length?fmt(Math.min(...valid)):'-'}</b></div><div class="solve-row"><span>Session Mean</span><b>${mean}</b></div><div class="solve-row"><span>Current Ao5</span><b>${calcAvg(f,5)}</b></div><div class="solve-row"><span>Current Ao12</span><b>${calcAvg(f,12)}</b></div>`;}
+function renderLab(cat,el){document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));if(el)el.classList.add('active');document.getElementById('labList').innerHTML=ALGS[cat].map(a=>`<div class="alg-card"><div class="alg-name">${a.n}</div><div class="alg-seq">${a.s}</div></div>`).join('');}
+function clearSolves(){if(!confirm('Clear all '+puzzle+' solves?'))return;solves=solves.filter(x=>x.p!==puzzle);save();renderSolves();}
+function startInspection(){state='INSPECTING';inspStart=performance.now();sp8=false;sp12=false;pad.className='timer-pad inspecting';hint.textContent='Hold screen to ready timer';inspInt=setInterval(()=>{const e=(performance.now()-inspStart)/1000,rem=Math.ceil(15-e);if(e>=8&&!sp8){sp8=true;speak('Eight seconds');}if(e>=12&&!sp12){sp12=true;speak('Twelve seconds');}disp.textContent=rem>0?rem.toString():(e<17?'+2':'DNF');},80);}
+function beginHold(){state='HOLDING';pad.className='timer-pad holding';holdTimer=setTimeout(()=>{state='READY';pad.className='timer-pad ready';disp.textContent='0.00';hint.textContent='Release to start!';},300);}
+function startSolve(){clearInterval(inspInt);state='RUNNING';pad.className='timer-pad'+(rgbOn?' rgb-on':'');hint.textContent='Tap anywhere to stop';startTime=performance.now();const tick=()=>{if(state!=='RUNNING')return;disp.textContent=fmt(performance.now()-startTime);rafId=requestAnimationFrame(tick);};rafId=requestAnimationFrame(tick);}
+function stopSolve(){cancelAnimationFrame(rafId);const ms=Math.round(performance.now()-startTime);disp.textContent=fmt(ms);state='IDLE';pad.className='timer-pad'+(rgbOn?' rgb-on':'');hint.textContent=inspectionOn?'Tap anywhere for 15s WCA inspection':'Hold screen to start timer';solves.push({p:puzzle,t:ms,p2:false,dnf:false});save();newScramble();}
+pad.addEventListener('pointerdown',e=>{e.preventDefault();if(state==='RUNNING'){stopSolve();return;}if(state==='IDLE'){if(inspectionOn)startInspection();else beginHold();}else if(state==='INSPECTING')beginHold();});
+pad.addEventListener('pointerup',e=>{e.preventDefault();clearTimeout(holdTimer);if(state==='READY')startSolve();else if(state==='HOLDING'){state=inspectionOn?'INSPECTING':'IDLE';pad.className=inspectionOn?'timer-pad inspecting':'timer-pad'+(rgbOn?' rgb-on':'');}});
+newScramble();updateMiniStats();
