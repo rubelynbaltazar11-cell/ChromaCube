@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.data.preferences.WallpaperMode
 import com.example.domain.AlgCategory
 import com.example.domain.AlgorithmCatalog
 import com.example.domain.CubeFace
@@ -13,6 +14,7 @@ import com.example.domain.SolvePenalty
 import com.example.domain.StatResult
 import com.example.domain.StatsCalculator
 import com.example.domain.Wca3x3ScrambleService
+import com.example.ui.SoundWaveformSynthesizer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -268,4 +270,143 @@ class CubeEngineUnitTest {
             FingertrickCatalog.recognitionGuide.map { it.category }.toSet(),
         )
     }
+
+    @Test
+    fun `sound waveform synthesizer builds valid sword draw and PB slash PCM buffers`() {
+        val draw = SoundWaveformSynthesizer.createSwordDrawSamples()
+        val slash = SoundWaveformSynthesizer.createPbSlashSamples()
+
+        assertTrue("Sword draw buffer too short", draw.size > 10_000)
+        assertTrue("PB slash buffer should be short and punchy", slash.size in 8_000..15_000)
+        assertTrue("Sword draw has audible energy", draw.maxOf { kotlin.math.abs(it.toInt()) } > 10_000)
+        assertTrue("PB slash has audible energy", slash.maxOf { kotlin.math.abs(it.toInt()) } > 10_000)
+        assertEquals(
+            setOf(
+                WallpaperMode.LIVE_RGB,
+                WallpaperMode.STATIC_GLOW,
+                WallpaperMode.GALLERY,
+                WallpaperMode.SOLID,
+            ),
+            WallpaperMode.entries.toSet(),
+        )
+        assertEquals(
+            2,
+            com.example.wallpaper.GalleryWallpaperStorage.computeInSampleSize(4000, 3000, 1920),
+        )
+    }
+
+    @Test
+    fun `csTimer codec round-trips sessions, penalties, multiphase splits, and scrTypes`() {
+        val sessions = listOf(
+            com.example.data.local.CubeSessionEntity(
+                id = "s1",
+                name = "3x3 Main",
+                puzzleType = PuzzleType.CUBE_3X3.name,
+            ),
+            com.example.data.local.CubeSessionEntity(
+                id = "s2",
+                name = "2x2 Speed",
+                puzzleType = PuzzleType.CUBE_2X2.name,
+            ),
+        )
+        val solvesBySession = mapOf(
+            "s1" to listOf(
+                com.example.data.local.CubeSolveEntity(
+                    id = "solve1",
+                    sessionId = "s1",
+                    puzzleType = PuzzleType.CUBE_3X3.name,
+                    rawTimeMs = 10_500L,
+                    penalty = SolvePenalty.NONE.name,
+                    scramble = "R U R' U'",
+                    splitsCsv = "1500,5200,1800,2000",
+                    note = "Smooth cross",
+                    createdAtMs = 1_700_000_000_000L,
+                ),
+                com.example.data.local.CubeSolveEntity(
+                    id = "solve2",
+                    sessionId = "s1",
+                    puzzleType = PuzzleType.CUBE_3X3.name,
+                    rawTimeMs = 12_340L,
+                    penalty = SolvePenalty.PLUS_TWO.name,
+                    scramble = "F R U R' U' F'",
+                    splitsCsv = "",
+                    note = "AUF",
+                    createdAtMs = 1_700_000_060_000L,
+                ),
+            ),
+            "s2" to listOf(
+                com.example.data.local.CubeSolveEntity(
+                    id = "solve3",
+                    sessionId = "s2",
+                    puzzleType = PuzzleType.CUBE_2X2.name,
+                    rawTimeMs = 3_120L,
+                    penalty = SolvePenalty.DNF.name,
+                    scramble = "R U2 R' U'",
+                    splitsCsv = "",
+                    note = "",
+                    createdAtMs = 1_700_000_120_000L,
+                ),
+            ),
+        )
+
+        val exportedJson = com.example.domain.CsTimerCodec.exportSessions(sessions, solvesBySession)
+        val imported = com.example.domain.CsTimerCodec.importFromText(exportedJson).getOrThrow()
+
+        assertEquals(2, imported.sessions.size)
+        val s1 = imported.sessions[0]
+        assertEquals("3x3 Main", s1.name)
+        assertEquals(PuzzleType.CUBE_3X3, s1.puzzleType)
+        assertEquals(2, s1.solves.size)
+        assertEquals(10_500L, s1.solves[0].rawTimeMs)
+        assertEquals(SolvePenalty.NONE, s1.solves[0].penalty)
+        assertEquals(listOf(1500L, 5200L, 1800L, 2000L), s1.solves[0].splitsMs)
+        assertEquals("Smooth cross", s1.solves[0].note)
+        assertEquals(12_340L, s1.solves[1].rawTimeMs)
+        assertEquals(SolvePenalty.PLUS_TWO, s1.solves[1].penalty)
+
+        val s2 = imported.sessions[1]
+        assertEquals("2x2 Speed", s2.name)
+        assertEquals(PuzzleType.CUBE_2X2, s2.puzzleType)
+        assertEquals(SolvePenalty.DNF, s2.solves[0].penalty)
+    }
+
+    @Test
+    fun `csTimer codec imports single-session JSON arrays and CSV exports`() {
+        val jsonArray = """[[[0,9420],"R U R' U'","",1700000000],[[2000,11110],"U2 R2","plus 2",1700000010],[[-1,8000],"F2 D'","",1700000020]]"""
+        val arrayResult = com.example.domain.CsTimerCodec.importFromText(
+            rawText = jsonArray,
+            defaultSessionName = "Quick Array",
+            defaultPuzzle = PuzzleType.CUBE_3X3_OH,
+        ).getOrThrow()
+        assertEquals(1, arrayResult.sessions.size)
+        assertEquals("Quick Array", arrayResult.sessions[0].name)
+        assertEquals(PuzzleType.CUBE_3X3_OH, arrayResult.sessions[0].puzzleType)
+        assertEquals(3, arrayResult.totalSolves)
+        assertEquals(SolvePenalty.PLUS_TWO, arrayResult.sessions[0].solves[1].penalty)
+        assertEquals(SolvePenalty.DNF, arrayResult.sessions[0].solves[2].penalty)
+
+        val csv = """
+            No.;Time;Comment;Scramble;Date;P.1
+            1;9.85;nice;R U2 R';2025-01-01
+            2;12.34+;lockup;F R U;2025-01-01
+            3;DNF(10.20);;L2 D';2025-01-01
+        """.trimIndent()
+        val csvResult = com.example.domain.CsTimerCodec.importFromText(csv).getOrThrow()
+        assertEquals(3, csvResult.totalSolves)
+        assertEquals(9_850L, csvResult.sessions[0].solves[0].rawTimeMs)
+        assertEquals(SolvePenalty.NONE, csvResult.sessions[0].solves[0].penalty)
+        assertEquals(10_340L, csvResult.sessions[0].solves[1].rawTimeMs)
+        assertEquals(SolvePenalty.PLUS_TWO, csvResult.sessions[0].solves[1].penalty)
+        assertEquals(SolvePenalty.DNF, csvResult.sessions[0].solves[2].penalty)
+        assertEquals(10_200L, csvResult.sessions[0].solves[2].rawTimeMs)
+    }
+
+    @Test
+    fun `phase label helpers support 2, 3, and 4 phase splits`() {
+        assertEquals(listOf("F2L", "LL"), com.example.ui.components.phaseLabelsForCount(2))
+        assertEquals(listOf("Cross", "F2L", "LL"), com.example.ui.components.phaseLabelsForCount(3))
+        assertEquals(listOf("Cross", "F2L", "OLL", "PLL"), com.example.ui.components.phaseLabelsForCount(4))
+        assertEquals(listOf("Cross", "F2L", "LL"), com.example.ui.components.shortPhaseLabelsForCount(3))
+    }
 }
+

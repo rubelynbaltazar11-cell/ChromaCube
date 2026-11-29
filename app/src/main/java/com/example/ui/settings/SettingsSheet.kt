@@ -1,15 +1,23 @@
 package com.example.ui.settings
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,11 +27,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ImportExport
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
@@ -38,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -51,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -61,8 +76,10 @@ import com.example.R
 import com.example.data.local.CubeSessionEntity
 import com.example.data.preferences.OrientationMode
 import com.example.data.preferences.TimerSettings
+import com.example.data.preferences.WallpaperMode
 import com.example.domain.PuzzleType
 import com.example.ui.components.RgbText
+import com.example.ui.components.rememberGalleryImageBitmap
 import com.example.ui.components.rgbBorder
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.NeonRed
@@ -70,7 +87,7 @@ import com.example.ui.theme.RgbPreset
 import com.example.ui.theme.RgbScope
 import com.example.ui.theme.RgbSpeed
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsSheet(
     settings: TimerSettings,
@@ -87,11 +104,21 @@ fun SettingsSheet(
     onToggleThreeDecimals: (Boolean) -> Unit,
     onSelectMultiPhase: (Int) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
+    onToggleSfx: (Boolean) -> Unit,
+    onPreviewSwordStartSfx: () -> Unit,
+    onPreviewPbSlashSfx: () -> Unit,
     onToggleKeepScreenOn: (Boolean) -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
     onToggleGhostPace: (Boolean) -> Unit,
     onToggleLiveWallpaper: (Boolean) -> Unit,
+    onSelectWallpaperMode: (WallpaperMode) -> Unit,
+    onPickGalleryWallpaper: (Uri) -> Unit,
+    onClearGalleryWallpaper: () -> Unit,
+    onChangeGalleryDim: (Float) -> Unit,
     onSelectOrientation: (OrientationMode) -> Unit,
+    onToggleBluetoothEnabled: (Boolean) -> Unit,
+    onOpenBluetoothSheet: () -> Unit,
+    onOpenCsTimerTransfer: () -> Unit,
     onSetSystemLiveWallpaper: () -> Unit,
     onRenameSession: (CubeSessionEntity, String) -> Unit,
     onDeleteSession: (String) -> Unit,
@@ -101,6 +128,22 @@ fun SettingsSheet(
 
     var showClearConfirm by remember { mutableStateOf(false) }
     var renamingSession by remember { mutableStateOf<CubeSessionEntity?>(null) }
+    val galleryPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            onPickGalleryWallpaper(uri)
+        }
+    }
+    val launchGalleryPicker = {
+        galleryPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
+    val galleryPreviewBitmap = rememberGalleryImageBitmap(
+        imagePath = settings.customWallpaperPath,
+        maxDimensionPx = 256,
+    )
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         LazyColumn(
@@ -318,12 +361,21 @@ fun SettingsSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(1 to "Off", 2 to "2-Phase", 4 to "4-Phase CFOP").forEach { (cnt, label) ->
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    listOf(
+                        1 to "Off",
+                        2 to "2-Phase",
+                        3 to "3-Phase",
+                        4 to "4-Phase CFOP",
+                    ).forEach { (cnt, label) ->
                         FilterChip(
                             selected = settings.multiPhaseCount == cnt,
                             onClick = { onSelectMultiPhase(cnt) },
                             label = { Text(label) },
+                            modifier = Modifier.testTag("settings_multiphase_$cnt"),
                         )
                     }
                 }
@@ -354,6 +406,33 @@ fun SettingsSheet(
                     onCheckedChange = onToggleHaptics,
                 )
                 ToggleRow(
+                    title = "Blade Sound Effects (SFX)",
+                    subtitle = "Sword draw on timer start & sharp slash on beating a PB",
+                    checked = settings.sfxEnabled,
+                    onCheckedChange = onToggleSfx,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onPreviewSwordStartSfx,
+                        modifier = Modifier.weight(1f).testTag("preview_sword_draw_sfx"),
+                    ) {
+                        Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Test Draw")
+                    }
+                    OutlinedButton(
+                        onClick = onPreviewPbSlashSfx,
+                        modifier = Modifier.weight(1f).testTag("preview_pb_slash_sfx"),
+                    ) {
+                        Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Test Slash")
+                    }
+                }
+                ToggleRow(
                     title = "Keep Screen On",
                     subtitle = "Prevent screen dim while timing",
                     checked = settings.keepScreenOn,
@@ -377,15 +456,190 @@ fun SettingsSheet(
 
             // Live Wallpaper & Landscape Orientation
             item {
-                SectionHeader("Live Wallpaper & Display")
+                SectionHeader("Wallpaper & Display")
                 Spacer(Modifier.height(6.dp))
                 ToggleRow(
-                    title = "In-App RGB Live Wallpaper",
-                    subtitle = "Animated RGB spectrum wave & floating 3D cube mesh",
+                    title = "Live Animated Wallpaper",
+                    subtitle = "Toggle animated RGB waves & rotating 3D cube vs static/clean",
                     checked = settings.liveWallpaperEnabled,
                     onCheckedChange = onToggleLiveWallpaper,
                 )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Background Style",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    WallpaperMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = settings.wallpaperMode == mode,
+                            onClick = {
+                                if (mode == WallpaperMode.GALLERY && settings.customWallpaperPath.isBlank()) {
+                                    launchGalleryPicker()
+                                } else {
+                                    onSelectWallpaperMode(mode)
+                                }
+                            },
+                            label = { Text(mode.displayName) },
+                            modifier = Modifier.testTag("wallpaper_mode_${mode.name.lowercase()}"),
+                        )
+                    }
+                }
+                Text(
+                    text = settings.wallpaperMode.subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+
+                // Gallery Photo Wallpaper Card
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(14.dp),
+                        ),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outline,
+                                        RoundedCornerShape(10.dp),
+                                    ),
+                            ) {
+                                if (galleryPreviewBitmap != null) {
+                                    Image(
+                                        bitmap = galleryPreviewBitmap,
+                                        contentDescription = "Selected gallery wallpaper preview",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.PhotoLibrary,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (settings.customWallpaperPath.isNotBlank()) {
+                                        "Custom Gallery Wallpaper"
+                                    } else {
+                                        "Use a Photo from Gallery"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = if (settings.customWallpaperPath.isNotBlank()) {
+                                        if (settings.wallpaperMode == WallpaperMode.GALLERY) {
+                                            "Active as app & live service backdrop"
+                                        } else {
+                                            "Saved — tap Gallery chip or pick a new image"
+                                        }
+                                    } else {
+                                        "Pick any image cleanly with Android Photo Picker"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (settings.customWallpaperPath.isNotBlank()) {
+                                IconButton(
+                                    onClick = onClearGalleryWallpaper,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("clear_gallery_wallpaper_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Remove custom gallery wallpaper",
+                                        tint = NeonRed,
+                                    )
+                                }
+                            }
+                        }
+
+                        Button(
+                            onClick = launchGalleryPicker,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("pick_gallery_wallpaper_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PhotoLibrary,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (settings.customWallpaperPath.isNotBlank()) {
+                                    "Change Gallery Photo"
+                                } else {
+                                    "Choose from Gallery"
+                                }
+                            )
+                        }
+
+                        if (settings.wallpaperMode == WallpaperMode.GALLERY && settings.customWallpaperPath.isNotBlank()) {
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "Backdrop Dimming",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = "${(settings.galleryWallpaperDim * 100).toInt()}%",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                Slider(
+                                    value = settings.galleryWallpaperDim,
+                                    onValueChange = onChangeGalleryDim,
+                                    valueRange = 0f..0.85f,
+                                    modifier = Modifier.testTag("gallery_dim_slider"),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
                 OutlinedButton(
                     onClick = onSetSystemLiveWallpaper,
                     modifier = Modifier
@@ -431,10 +685,45 @@ fun SettingsSheet(
 
             item { HorizontalDivider() }
 
-            // Session Management
+            // Bluetooth Smart Cube & Timer
             item {
-                SectionHeader("Manage Sessions")
+                SectionHeader("Bluetooth Smart Cube")
+                Spacer(Modifier.height(4.dp))
+                ToggleRow(
+                    title = "Enable Bluetooth Cube Mode",
+                    subtitle = "Connect BLE smart cubes & timers via Nearby Devices",
+                    checked = settings.bluetoothEnabled,
+                    onCheckedChange = onToggleBluetoothEnabled,
+                )
+                OutlinedButton(
+                    onClick = onOpenBluetoothSheet,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_open_bluetooth_button"),
+                ) {
+                    Icon(Icons.Default.Bluetooth, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Scan & Pair Bluetooth Cube")
+                }
+            }
+
+            item { HorizontalDivider() }
+
+            // Session Management & csTimer Backup
+            item {
+                SectionHeader("Manage Sessions & csTimer")
                 Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onOpenCsTimerTransfer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_open_cstimer_button"),
+                ) {
+                    Icon(Icons.Default.ImportExport, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("csTimer Export / Import")
+                }
+                Spacer(Modifier.height(10.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     sessions.forEach { session ->
                         val pType = PuzzleType.fromName(session.puzzleType)

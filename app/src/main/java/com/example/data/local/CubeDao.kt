@@ -45,6 +45,15 @@ interface CubeDao {
     @Query("DELETE FROM solves WHERE sessionId = :sessionId")
     suspend fun clearSessionSolves(sessionId: String)
 
+    @Query("SELECT * FROM sessions ORDER BY createdAtMs ASC")
+    suspend fun getAllSessionsOnce(): List<CubeSessionEntity>
+
+    @Query("SELECT * FROM solves ORDER BY createdAtMs ASC")
+    suspend fun getAllSolvesOnce(): List<CubeSolveEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSolves(solves: List<CubeSolveEntity>)
+
     @Query("SELECT * FROM alg_progress")
     fun observeAlgProgress(): Flow<List<AlgProgressEntity>>
 

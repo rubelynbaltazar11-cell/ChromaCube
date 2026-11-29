@@ -17,8 +17,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,9 +34,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.BluetoothConnected
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -43,11 +49,16 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -59,12 +70,21 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -75,9 +95,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.bluetooth.BleConnectionState
+import com.example.bluetooth.BleCubeUiState
 import com.example.data.local.CubeSessionEntity
 import com.example.data.local.CubeSolveEntity
 import com.example.data.preferences.TimerSettings
+import com.example.data.preferences.WallpaperMode
 import com.example.domain.PuzzleType
 import com.example.domain.SessionStats
 import com.example.domain.SolvePenalty
@@ -87,7 +110,9 @@ import com.example.ui.TimerUiState
 import com.example.ui.components.CubeNetPreview
 import com.example.ui.components.RgbText
 import com.example.ui.components.TimeFormatter
+import com.example.ui.components.phaseLabelsForCount
 import com.example.ui.components.rgbBorder
+import com.example.ui.components.shortPhaseLabelsForCount
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.NeonAmber
 import com.example.ui.theme.NeonCyan
@@ -104,9 +129,12 @@ internal fun TimerHeaderRow(
     activeSession: CubeSessionEntity?,
     activePuzzle: PuzzleType,
     settings: TimerSettings,
+    bleState: BleCubeUiState,
     rgbPhase: Float,
     onOpenSessionPicker: () -> Unit,
     onCycleRgb: () -> Unit,
+    onOpenBluetooth: () -> Unit,
+    onToggleLiveWallpaper: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Row(
@@ -129,7 +157,7 @@ internal fun TimerHeaderRow(
                 .testTag("session_selector_button"),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -147,6 +175,7 @@ internal fun TimerHeaderRow(
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Surface(
@@ -157,10 +186,11 @@ internal fun TimerHeaderRow(
                         text = activePuzzle.shortName,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                     )
                 }
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(3.dp))
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowDown,
                     contentDescription = "Switch session or event",
@@ -170,7 +200,7 @@ internal fun TimerHeaderRow(
             }
         }
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(6.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Surface(
@@ -188,7 +218,7 @@ internal fun TimerHeaderRow(
                     .testTag("quick_rgb_cycle_button"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -197,7 +227,7 @@ internal fun TimerHeaderRow(
                         tint = settings.rgbPreset.colors.first(),
                         modifier = Modifier.size(16.dp),
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     RgbText(
                         text = "RGB",
                         preset = settings.rgbPreset,
@@ -207,16 +237,57 @@ internal fun TimerHeaderRow(
                 }
             }
 
-            Spacer(modifier = Modifier.width(4.dp))
+            IconButton(
+                onClick = onOpenBluetooth,
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("quick_bluetooth_button"),
+            ) {
+                val isConnected = bleState.connectionState == BleConnectionState.CONNECTED
+                Icon(
+                    imageVector = if (isConnected) Icons.Default.BluetoothConnected else Icons.Default.Bluetooth,
+                    contentDescription = "Bluetooth smart cube (${bleState.connectionState.label})",
+                    tint = when {
+                        isConnected -> NeonLime
+                        settings.bluetoothEnabled -> NeonCyan
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+
+            IconButton(
+                onClick = onToggleLiveWallpaper,
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("quick_wallpaper_mode_button"),
+            ) {
+                Icon(
+                    imageVector = when (settings.wallpaperMode) {
+                        WallpaperMode.LIVE_RGB -> Icons.Default.AutoAwesome
+                        WallpaperMode.GALLERY -> Icons.Default.PhotoLibrary
+                        WallpaperMode.STATIC_GLOW, WallpaperMode.SOLID -> Icons.Default.Wallpaper
+                    },
+                    contentDescription = "Cycle wallpaper mode (${settings.wallpaperMode.displayName})",
+                    tint = when (settings.wallpaperMode) {
+                        WallpaperMode.LIVE_RGB, WallpaperMode.GALLERY -> NeonCyan
+                        WallpaperMode.STATIC_GLOW, WallpaperMode.SOLID -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(20.dp),
+                )
+            }
 
             IconButton(
                 onClick = onOpenSettings,
-                modifier = Modifier.testTag("open_settings_button"),
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("open_settings_button"),
             ) {
                 Icon(
                     imageVector = Icons.Default.Settings,
                     contentDescription = "RGB & Timer Settings",
                     tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -234,10 +305,12 @@ internal fun ScrambleDisplayCard(
     compactMode: Boolean,
     onExpandNet: () -> Unit,
     onToggleShowNet: (Boolean) -> Unit,
+    onSelectMultiPhase: (Int) -> Unit,
     onOpenCustomScramble: () -> Unit,
     onNewScramble: () -> Unit,
     onShowMessage: (String) -> Unit,
 ) {
+    var showPhaseMenu by remember { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -249,7 +322,7 @@ internal fun ScrambleDisplayCard(
                 RoundedCornerShape(20.dp),
             ),
     ) {
-        Column(modifier = Modifier.padding(if (compactMode) 10.dp else 14.dp)) {
+        Column(modifier = Modifier.padding(if (compactMode) 10.dp else 12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -262,8 +335,10 @@ internal fun ScrambleDisplayCard(
                             activePuzzle.scrambleLength > 25 -> 13.sp
                             else -> 15.sp
                         },
-                        lineHeight = if (compactMode) 19.sp else 22.sp,
+                        lineHeight = if (compactMode) 18.sp else 21.sp,
                     ),
+                    maxLines = if (compactMode) 3 else 4,
+                    overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .weight(1f)
@@ -285,8 +360,8 @@ internal fun ScrambleDisplayCard(
                         onClick = onExpandNet,
                         modifier = Modifier
                             .size(
-                                width = if (compactMode) 76.dp else 96.dp,
-                                height = if (compactMode) 58.dp else 72.dp,
+                                width = if (compactMode) 72.dp else 86.dp,
+                                height = if (compactMode) 54.dp else 64.dp,
                             )
                             .background(
                                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -335,17 +410,70 @@ internal fun ScrambleDisplayCard(
                             )
                         }
                     }
-                    if (settings.multiPhaseCount > 1) {
+                    Box {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            color = if (settings.multiPhaseCount > 1) {
+                                MaterialTheme.colorScheme.tertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showPhaseMenu = true }
+                                .testTag("quick_multiphase_button"),
                         ) {
-                            Text(
-                                text = "${settings.multiPhaseCount}P",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Layers,
+                                    contentDescription = "Multiphase split mode",
+                                    tint = if (settings.multiPhaseCount > 1) {
+                                        MaterialTheme.colorScheme.onTertiaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(12.dp),
+                                )
+                                Text(
+                                    text = if (settings.multiPhaseCount > 1) "${settings.multiPhaseCount}P" else "1P",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (settings.multiPhaseCount > 1) {
+                                        MaterialTheme.colorScheme.onTertiaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = showPhaseMenu,
+                            onDismissRequest = { showPhaseMenu = false },
+                        ) {
+                            listOf(
+                                1 to "Off (Single Timer)",
+                                2 to "2-Phase (F2L / LL)",
+                                3 to "3-Phase (Cross / F2L / LL)",
+                                4 to "4-Phase (Cross / F2L / OLL / PLL)",
+                            ).forEach { (count, title) ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = title,
+                                            fontWeight = if (settings.multiPhaseCount == count) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (settings.multiPhaseCount == count) NeonCyan else MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    },
+                                    onClick = {
+                                        onSelectMultiPhase(count)
+                                        showPhaseMenu = false
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -429,10 +557,19 @@ internal fun TimerTouchArena(
         animationSpec = tween(40),
         label = "hold_arc",
     )
+    val arenaShape = RoundedCornerShape(26.dp)
+    val outlineColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
+            .heightIn(min = 148.dp)
+            .clip(arenaShape)
+            .background(
+                MaterialTheme.colorScheme.surface.copy(
+                    alpha = if (isZen) 0.42f else 0.54f,
+                ),
+            )
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
@@ -444,49 +581,85 @@ internal fun TimerTouchArena(
             .testTag("timer_touch_arena"),
         contentAlignment = Alignment.Center,
     ) {
+        val arenaWidthDp = maxWidth
+        val arenaHeightDp = maxHeight
+        val isShortArena = arenaHeightDp < 195.dp
+
+        // Draw non-overlapping ambient aura + perimeter progress border around the arena edge
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val radius = minOf(size.width, size.height) * 0.42f
+            val w = size.width
+            val h = size.height
+            val cx = w / 2f
+            val cy = h / 2f
+            val auraRadius = maxOf(w, h) * 0.58f
             val rgbCount = settings.rgbPreset.colors.size.coerceAtLeast(1)
             val colorIdx = ((rgbPhase * rgbCount).toInt()).coerceIn(0, rgbCount - 1)
             val activeAura = settings.rgbPreset.colors[colorIdx]
+
+            val inset = 3.dp.toPx()
+            val corner = 24.dp.toPx()
+            val frameWidth = (w - inset * 2f).coerceAtLeast(1f)
+            val frameHeight = (h - inset * 2f).coerceAtLeast(1f)
+
+            fun drawPerimeterProgress(color: Color, fraction: Float, strokePx: Float) {
+                // Track border
+                drawRoundRect(
+                    color = color.copy(alpha = 0.18f),
+                    topLeft = Offset(inset, inset),
+                    size = Size(frameWidth, frameHeight),
+                    cornerRadius = CornerRadius(corner, corner),
+                    style = Stroke(width = strokePx),
+                )
+                val clamped = fraction.coerceIn(0f, 1f)
+                if (clamped > 0.005f) {
+                    val fullPath = Path().apply {
+                        addRoundRect(
+                            RoundRect(
+                                rect = Rect(inset, inset, w - inset, h - inset),
+                                cornerRadius = CornerRadius(corner, corner),
+                            )
+                        )
+                    }
+                    val pm = PathMeasure()
+                    pm.setPath(fullPath, false)
+                    val seg = Path()
+                    pm.getSegment(0f, pm.length * clamped, seg, true)
+                    drawPath(
+                        path = seg,
+                        color = color,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                    )
+                }
+            }
 
             when (timerState.phase) {
                 TimerPhase.HOLDING -> {
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(NeonAmber.copy(alpha = 0.24f), Color.Transparent),
+                            colors = listOf(NeonAmber.copy(alpha = 0.18f), Color.Transparent),
                             center = Offset(cx, cy),
-                            radius = radius * 1.15f,
+                            radius = auraRadius,
                         ),
-                        radius = radius * 1.15f,
+                        radius = auraRadius,
                         center = Offset(cx, cy),
                     )
-                    drawArc(
-                        color = NeonAmber,
-                        startAngle = -90f,
-                        sweepAngle = 360f * holdArcProgress,
-                        useCenter = false,
-                        style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round),
-                        topLeft = Offset(cx - radius * 0.72f, cy - radius * 0.72f),
-                        size = androidx.compose.ui.geometry.Size(radius * 1.44f, radius * 1.44f),
-                    )
+                    drawPerimeterProgress(NeonAmber, holdArcProgress, 3.5.dp.toPx())
                 }
                 TimerPhase.READY -> {
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(NeonLime.copy(alpha = 0.28f), Color.Transparent),
+                            colors = listOf(NeonLime.copy(alpha = 0.22f), Color.Transparent),
                             center = Offset(cx, cy),
-                            radius = radius * 1.25f,
+                            radius = auraRadius,
                         ),
-                        radius = radius * 1.25f,
+                        radius = auraRadius,
                         center = Offset(cx, cy),
                     )
-                    drawCircle(
-                        color = NeonLime.copy(alpha = 0.75f),
-                        radius = radius * 0.72f,
-                        center = Offset(cx, cy),
+                    drawRoundRect(
+                        color = NeonLime.copy(alpha = 0.85f),
+                        topLeft = Offset(inset, inset),
+                        size = Size(frameWidth, frameHeight),
+                        cornerRadius = CornerRadius(corner, corner),
                         style = Stroke(width = 3.dp.toPx()),
                     )
                 }
@@ -500,57 +673,60 @@ internal fun TimerTouchArena(
                     }
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(ringColor.copy(alpha = 0.20f), Color.Transparent),
+                            colors = listOf(ringColor.copy(alpha = 0.16f), Color.Transparent),
                             center = Offset(cx, cy),
-                            radius = radius * 1.2f,
+                            radius = auraRadius,
                         ),
-                        radius = radius * 1.2f,
+                        radius = auraRadius,
                         center = Offset(cx, cy),
                     )
-                    drawCircle(
-                        color = ringColor.copy(alpha = 0.20f),
-                        radius = radius * 0.72f,
-                        center = Offset(cx, cy),
-                        style = Stroke(width = 4.dp.toPx()),
-                    )
-                    drawArc(
-                        color = ringColor,
-                        startAngle = -90f,
-                        sweepAngle = 360f * frac,
-                        useCenter = false,
-                        style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round),
-                        topLeft = Offset(cx - radius * 0.72f, cy - radius * 0.72f),
-                        size = androidx.compose.ui.geometry.Size(radius * 1.44f, radius * 1.44f),
-                    )
+                    drawPerimeterProgress(ringColor, frac, 3.5.dp.toPx())
                 }
                 TimerPhase.RUNNING -> {
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(activeAura.copy(alpha = 0.16f), Color.Transparent),
+                            colors = listOf(activeAura.copy(alpha = 0.14f), Color.Transparent),
                             center = Offset(cx, cy),
-                            radius = radius * 1.3f,
+                            radius = auraRadius,
                         ),
-                        radius = radius * 1.3f,
+                        radius = auraRadius,
                         center = Offset(cx, cy),
+                    )
+                    drawRoundRect(
+                        color = activeAura.copy(alpha = 0.35f),
+                        topLeft = Offset(inset, inset),
+                        size = Size(frameWidth, frameHeight),
+                        cornerRadius = CornerRadius(corner, corner),
+                        style = Stroke(width = 1.5.dp.toPx()),
                     )
                 }
                 else -> {
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(activeAura.copy(alpha = 0.08f), Color.Transparent),
+                            colors = listOf(activeAura.copy(alpha = 0.07f), Color.Transparent),
                             center = Offset(cx, cy),
-                            radius = radius * 1.15f,
+                            radius = auraRadius,
                         ),
-                        radius = radius * 1.15f,
+                        radius = auraRadius,
                         center = Offset(cx, cy),
+                    )
+                    drawRoundRect(
+                        color = outlineColor,
+                        topLeft = Offset(inset, inset),
+                        size = Size(frameWidth, frameHeight),
+                        cornerRadius = CornerRadius(corner, corner),
+                        style = Stroke(width = 1.dp.toPx()),
                     )
                 }
             }
         }
 
         Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = if (isShortArena) 8.dp else 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.spacedBy(if (isShortArena) 4.dp else 8.dp, Alignment.CenterVertically),
         ) {
             AnimatedVisibility(
                 visible = timerState.pbBanner != null && !isZen,
@@ -561,7 +737,6 @@ internal fun TimerTouchArena(
                     shape = RoundedCornerShape(50),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier
-                        .padding(bottom = 10.dp)
                         .rgbBorder(settings.rgbPreset, rgbPhase, RoundedCornerShape(50), width = 1.5.dp),
                 ) {
                     RgbText(
@@ -572,7 +747,8 @@ internal fun TimerTouchArena(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp,
                         ),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
                     )
                 }
             }
@@ -590,20 +766,30 @@ internal fun TimerTouchArena(
                         remMs <= 7_000L -> NeonAmber
                         else -> null
                     }
+                    val inspectFontSp = minOf(
+                        timerFontSize.value,
+                        arenaHeightDp.value * 0.36f,
+                    ).coerceIn(38f, 80f).sp
+
                     RgbText(
                         text = displayStr,
                         preset = settings.rgbPreset,
                         phase = rgbPhase,
                         overrideColor = inspectColor,
-                        style = MaterialTheme.typography.displayLarge.copy(fontSize = timerFontSize),
+                        style = MaterialTheme.typography.displayLarge.copy(
+                            fontSize = inspectFontSp,
+                            fontFamily = JetBrainsMonoFamily,
+                        ),
+                        maxLines = 1,
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = "HOLD TO READY • RELEASE TO START",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
                     TextButton(onClick = onCancelInspection) {
                         Icon(
                             imageVector = Icons.Default.Close,
@@ -619,7 +805,11 @@ internal fun TimerTouchArena(
                         TimerPhase.IDLE, TimerPhase.HOLDING, TimerPhase.READY ->
                             TimeFormatter.formatRaw(0L, settings.threeDecimals)
                         TimerPhase.RUNNING ->
-                            TimeFormatter.formatRaw(timerState.displayTimeMs, settings.threeDecimals)
+                            if (settings.hideTimeWhileRunning) {
+                                "SOLVING"
+                            } else {
+                                TimeFormatter.formatRaw(timerState.displayTimeMs, settings.threeDecimals)
+                            }
                         TimerPhase.STOPPED ->
                             TimeFormatter.formatMillis(
                                 timerState.displayTimeMs,
@@ -627,6 +817,17 @@ internal fun TimerTouchArena(
                                 timerState.lastSolvePenalty,
                             )
                     }
+
+                    val charScale = when {
+                        formattedTime.length >= 8 -> 0.72f
+                        formattedTime.length >= 6 -> 0.84f
+                        else -> 1.0f
+                    }
+                    val adaptiveFontSize = (minOf(
+                        timerFontSize.value,
+                        arenaWidthDp.value * 0.21f,
+                        arenaHeightDp.value * 0.42f,
+                    ) * charScale).coerceIn(34f, 84f).sp
 
                     val overrideDigitColor = when (timerState.phase) {
                         TimerPhase.HOLDING -> NeonAmber
@@ -640,14 +841,13 @@ internal fun TimerTouchArena(
                         phase = rgbPhase,
                         overrideColor = overrideDigitColor,
                         style = MaterialTheme.typography.displayLarge.copy(
-                            fontSize = timerFontSize,
+                            fontSize = adaptiveFontSize,
                             fontFamily = JetBrainsMonoFamily,
                         ),
                         textAlign = TextAlign.Center,
+                        maxLines = 1,
                         spanPx = 760f,
                     )
-
-                    Spacer(modifier = Modifier.height(8.dp))
 
                     if (timerState.phase == TimerPhase.RUNNING && settings.showGhostPace && ghostTargetMs != null && ghostTargetMs > 0L) {
                         val paceFrac = (timerState.displayTimeMs.toFloat() / ghostTargetMs.toFloat())
@@ -666,7 +866,7 @@ internal fun TimerTouchArena(
                                     .height(4.dp)
                                     .clip(RoundedCornerShape(2.dp)),
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(3.dp))
                             Text(
                                 text = if (ahead) {
                                     "Target ${TimeFormatter.formatRaw(ghostTargetMs, false)}"
@@ -675,19 +875,19 @@ internal fun TimerTouchArena(
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (ahead) NeonLime else NeonAmber,
+                                maxLines = 1,
                             )
                         }
-                        Spacer(Modifier.height(6.dp))
                     }
 
                     if (timerState.phase == TimerPhase.RUNNING && settings.multiPhaseCount > 1) {
-                        val phaseNames = if (settings.multiPhaseCount == 4) {
-                            listOf("Cross", "F2L", "OLL", "PLL")
-                        } else {
-                            listOf("Phase 1", "Phase 2")
-                        }
+                        val phaseNames = phaseLabelsForCount(settings.multiPhaseCount)
                         val currentIdx = timerState.currentSplitsMs.size
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val currentPhaseMs = (timerState.displayTimeMs - timerState.currentSplitsMs.sum()).coerceAtLeast(0L)
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             phaseNames.forEachIndexed { idx, label ->
                                 val recorded = timerState.currentSplitsMs.getOrNull(idx)
                                 val isCurrent = idx == currentIdx
@@ -700,10 +900,10 @@ internal fun TimerTouchArena(
                                     },
                                 ) {
                                     Text(
-                                        text = if (recorded != null) {
-                                            "$label ${TimeFormatter.formatRaw(recorded, false)}"
-                                        } else {
-                                            label
+                                        text = when {
+                                            recorded != null -> "$label ${TimeFormatter.formatRaw(recorded, false)}"
+                                            isCurrent -> "$label ${TimeFormatter.formatRaw(currentPhaseMs, false)}"
+                                            else -> label
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isCurrent) {
@@ -711,11 +911,22 @@ internal fun TimerTouchArena(
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },
+                                        maxLines = 1,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     )
                                 }
                             }
                         }
+                        Text(
+                            text = if (currentIdx < phaseNames.size - 1) {
+                                "Tap anywhere for next split (${currentIdx + 1}/${phaseNames.size})"
+                            } else {
+                                "Tap anywhere to finish solve"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NeonCyan,
+                            maxLines = 1,
+                        )
                     } else {
                         val hintText = when (timerState.phase) {
                             TimerPhase.IDLE, TimerPhase.STOPPED ->
@@ -737,17 +948,18 @@ internal fun TimerTouchArena(
                                 TimerPhase.HOLDING -> NeonAmber
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
 
                     if (timerState.phase == TimerPhase.STOPPED && timerState.lastSolveSplitsMs.size > 1) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        val labels = if (timerState.lastSolveSplitsMs.size == 4) {
-                            listOf("Cross", "F2L", "OLL", "PLL")
-                        } else {
-                            timerState.lastSolveSplitsMs.indices.map { "P${it + 1}" }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val labels = shortPhaseLabelsForCount(timerState.lastSolveSplitsMs.size)
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             timerState.lastSolveSplitsMs.forEachIndexed { i, split ->
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
@@ -757,6 +969,7 @@ internal fun TimerTouchArena(
                                         text = "${labels.getOrElse(i) { "P${i + 1}" }} ${TimeFormatter.formatRaw(split, false)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     )
                                 }
@@ -876,11 +1089,13 @@ internal fun InlineHistoryListCard(
     solves: List<CubeSolveEntity>,
     bestSingleMs: Long?,
     settings: TimerSettings,
+    maxListHeightDp: Int = 104,
     onSelectSolve: (CubeSolveEntity) -> Unit,
     onDeleteSolve: (String) -> Unit,
     onOpenHistoryTab: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -893,7 +1108,7 @@ internal fun InlineHistoryListCard(
             )
             .testTag("timer_history_list"),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -930,14 +1145,13 @@ internal fun InlineHistoryListCard(
                     text = "Complete a solve to start recording your history.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 6.dp),
+                    modifier = Modifier.padding(vertical = 4.dp),
                 )
             } else {
-                val formatter = SimpleDateFormat("HH:mm", Locale.getDefault())
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 126.dp),
+                        .heightIn(max = maxListHeightDp.dp),
                 ) {
                     itemsIndexed(solves.take(25), key = { _, item -> item.id }) { idx, solve ->
                         val penalty = SolvePenalty.fromName(solve.penalty)
@@ -949,14 +1163,14 @@ internal fun InlineHistoryListCard(
                             settings.threeDecimals,
                             penalty,
                         )
-                        val timeStr = formatter.format(Date(solve.createdAtMs))
+                        val timeStr = timeFormatter.format(Date(solve.createdAtMs))
 
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { onSelectSolve(solve) }
-                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                                .padding(horizontal = 6.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -1000,8 +1214,10 @@ internal fun InlineHistoryListCard(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
+                            Spacer(Modifier.width(6.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = timeStr,

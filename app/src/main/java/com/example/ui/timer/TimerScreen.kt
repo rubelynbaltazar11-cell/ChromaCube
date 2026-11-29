@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.bluetooth.BleCubeUiState
 import com.example.data.local.CubeSessionEntity
 import com.example.data.local.CubeSolveEntity
 import com.example.data.preferences.TimerSettings
@@ -76,6 +77,7 @@ import com.example.ui.theme.NeonRed
 fun TimerScreen(
     timerState: TimerUiState,
     settings: TimerSettings,
+    bleState: BleCubeUiState,
     activeSession: CubeSessionEntity?,
     sessions: List<CubeSessionEntity>,
     solves: List<CubeSolveEntity>,
@@ -91,10 +93,13 @@ fun TimerScreen(
     onDeleteLastSolve: () -> Unit,
     onSaveLastNote: (String) -> Unit,
     onCycleRgb: () -> Unit,
+    onOpenBluetooth: () -> Unit,
+    onToggleLiveWallpaper: () -> Unit,
     onOpenSettings: () -> Unit,
     onSelectSession: (String) -> Unit,
     onCreateSession: (String, PuzzleType) -> Unit,
     onToggleShowNet: (Boolean) -> Unit,
+    onSelectMultiPhase: (Int) -> Unit,
     onUpdateSolvePenalty: (String, SolvePenalty) -> Unit,
     onDeleteSolveById: (String) -> Unit,
     onOpenHistoryTab: () -> Unit,
@@ -139,13 +144,15 @@ fun TimerScreen(
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val compactHeight = maxHeight < 640.dp
+        val compactHeight = maxHeight < 680.dp
+        val ultraCompactHeight = maxHeight < 520.dp
         val isLandscapeCompact = maxWidth > maxHeight && maxHeight < 540.dp
         val timerFontSize = when {
-            isLandscapeCompact -> 62.sp
-            maxWidth < 350.dp -> 56.sp
-            maxWidth < 460.dp -> 68.sp
-            else -> 84.sp
+            isLandscapeCompact -> 58.sp
+            maxWidth < 360.dp -> 54.sp
+            compactHeight -> 64.sp
+            maxWidth < 460.dp -> 70.sp
+            else -> 82.sp
         }
 
         if (isLandscapeCompact && !isZen) {
@@ -166,9 +173,12 @@ fun TimerScreen(
                         activeSession = activeSession,
                         activePuzzle = activePuzzle,
                         settings = settings,
+                        bleState = bleState,
                         rgbPhase = rgbPhase,
                         onOpenSessionPicker = { showSessionSheet = true },
                         onCycleRgb = onCycleRgb,
+                        onOpenBluetooth = onOpenBluetooth,
+                        onToggleLiveWallpaper = onToggleLiveWallpaper,
                         onOpenSettings = onOpenSettings,
                     )
                     ScrambleDisplayCard(
@@ -181,6 +191,7 @@ fun TimerScreen(
                         compactMode = true,
                         onExpandNet = { showExpandedNet = true },
                         onToggleShowNet = onToggleShowNet,
+                        onSelectMultiPhase = onSelectMultiPhase,
                         onOpenCustomScramble = { showCustomScrambleDialog = true },
                         onNewScramble = onNewScramble,
                         onShowMessage = onShowMessage,
@@ -194,6 +205,7 @@ fun TimerScreen(
                         solves = solves,
                         bestSingleMs = bestSingleMs,
                         settings = settings,
+                        maxListHeightDp = 96,
                         onSelectSolve = { selectedHistorySolve = it },
                         onDeleteSolve = onDeleteSolveById,
                         onOpenHistoryTab = onOpenHistoryTab,
@@ -241,17 +253,20 @@ fun TimerScreen(
                     exit = fadeOut(tween(140)),
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                         TimerHeaderRow(
                             activeSession = activeSession,
                             activePuzzle = activePuzzle,
                             settings = settings,
+                            bleState = bleState,
                             rgbPhase = rgbPhase,
                             onOpenSessionPicker = { showSessionSheet = true },
                             onCycleRgb = onCycleRgb,
+                            onOpenBluetooth = onOpenBluetooth,
+                            onToggleLiveWallpaper = onToggleLiveWallpaper,
                             onOpenSettings = onOpenSettings,
                         )
-                        Spacer(modifier = Modifier.height(if (compactHeight) 8.dp else 12.dp))
+                        Spacer(modifier = Modifier.height(if (compactHeight) 6.dp else 10.dp))
                         ScrambleDisplayCard(
                             context = context,
                             rawScramble = timerState.currentScramble,
@@ -259,15 +274,18 @@ fun TimerScreen(
                             activePuzzle = activePuzzle,
                             isWca3x3Valid = isWca3x3Valid,
                             settings = settings,
-                            compactMode = false,
+                            compactMode = compactHeight,
                             onExpandNet = { showExpandedNet = true },
                             onToggleShowNet = onToggleShowNet,
+                            onSelectMultiPhase = onSelectMultiPhase,
                             onOpenCustomScramble = { showCustomScrambleDialog = true },
                             onNewScramble = onNewScramble,
                             onShowMessage = onShowMessage,
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(if (compactHeight) 6.dp else 10.dp))
 
                 TimerTouchArena(
                     timerState = timerState,
@@ -292,29 +310,33 @@ fun TimerScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         if (timerState.lastSolveId != null) {
+                            Spacer(modifier = Modifier.height(4.dp))
                             PostSolveActionsRow(
                                 lastSolvePenalty = timerState.lastSolvePenalty,
                                 onTogglePenalty = onTogglePenalty,
                                 onOpenNoteDialog = { showNoteDialog = true },
                                 onDeleteLastSolve = onDeleteLastSolve,
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
                         }
+                        Spacer(modifier = Modifier.height(if (compactHeight) 4.dp else 6.dp))
                         HudStatsBar(
                             stats = stats,
                             settings = settings,
                             rgbPhase = rgbPhase,
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        InlineHistoryListCard(
-                            solves = solves,
-                            bestSingleMs = bestSingleMs,
-                            settings = settings,
-                            onSelectSolve = { selectedHistorySolve = it },
-                            onDeleteSolve = onDeleteSolveById,
-                            onOpenHistoryTab = onOpenHistoryTab,
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        if (!ultraCompactHeight) {
+                            Spacer(modifier = Modifier.height(if (compactHeight) 6.dp else 8.dp))
+                            InlineHistoryListCard(
+                                solves = solves,
+                                bestSingleMs = bestSingleMs,
+                                settings = settings,
+                                maxListHeightDp = if (compactHeight) 74 else 104,
+                                onSelectSolve = { selectedHistorySolve = it },
+                                onDeleteSolve = onDeleteSolveById,
+                                onOpenHistoryTab = onOpenHistoryTab,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
                     }
                 }
             }

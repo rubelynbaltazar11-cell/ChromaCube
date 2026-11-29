@@ -27,11 +27,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.ImportExport
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapVert
@@ -75,7 +77,9 @@ import com.example.domain.StatResult
 import com.example.domain.StatsCalculator
 import com.example.ui.components.CubeNetPreview
 import com.example.ui.components.RgbText
+import com.example.ui.components.SolvesGraphCard
 import com.example.ui.components.TimeFormatter
+import com.example.ui.components.phaseLabelsForCount
 import com.example.ui.components.rgbBorder
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.NeonAmber
@@ -105,6 +109,9 @@ fun SolvesScreen(
     onUpdateNote: (String, String) -> Unit,
     onDeleteSolve: (String) -> Unit,
     onAddManualSolve: (Long, SolvePenalty, String) -> Unit,
+    onBuildCsTimerExport: suspend (Boolean) -> Result<Pair<String, Int>>,
+    onImportCsTimer: suspend (String, Boolean) -> Result<Pair<Int, Int>>,
+    onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -112,6 +119,8 @@ fun SolvesScreen(
     var filter by remember { mutableStateOf(SolveFilter.ALL) }
     var sortFastest by remember { mutableStateOf(false) }
     var gridView by remember { mutableStateOf(true) }
+    var showGraph by remember { mutableStateOf(true) }
+    var showCsTimerDialog by remember { mutableStateOf(false) }
     var selectedSolve by remember { mutableStateOf<CubeSolveEntity?>(null) }
     var showManualDialog by remember { mutableStateOf(false) }
 
@@ -183,9 +192,53 @@ fun SolvesScreen(
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (showGraph) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showGraph = !showGraph }
+                            .testTag("toggle_solves_graph_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ShowChart,
+                            contentDescription = "Toggle solves graph",
+                            tint = if (showGraph) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier
+                                .padding(10.dp)
+                                .size(18.dp),
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showCsTimerDialog = true }
+                            .testTag("open_cstimer_transfer_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ImportExport,
+                            contentDescription = "csTimer export & import",
+                            tint = NeonCyan,
+                            modifier = Modifier
+                                .padding(10.dp)
+                                .size(18.dp),
+                        )
+                    }
+
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -217,7 +270,7 @@ fun SolvesScreen(
                             .testTag("sort_solves_button"),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
@@ -261,6 +314,16 @@ fun SolvesScreen(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
+
+            if (showGraph && displayedSolves.size >= 2) {
+                SolvesGraphCard(
+                    solvesNewestFirst = if (sortFastest) solves else displayedSolves,
+                    settings = settings,
+                    rgbPhase = rgbPhase,
+                    onInspectSolve = { selectedSolve = it },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             if (displayedSolves.isEmpty()) {
                 Box(
@@ -624,11 +687,7 @@ fun SolvesScreen(
 
                 if (splits.size > 1) {
                     val total = splits.sum().coerceAtLeast(1L)
-                    val labels = if (splits.size == 4) {
-                        listOf("Cross", "F2L", "OLL", "PLL")
-                    } else {
-                        splits.indices.map { "Phase ${it + 1}" }
-                    }
+                    val labels = phaseLabelsForCount(splits.size)
                     Text(
                         text = "Phase Split Breakdown",
                         style = MaterialTheme.typography.titleMedium,
@@ -746,6 +805,16 @@ fun SolvesScreen(
                     Text("Cancel")
                 }
             },
+        )
+    }
+
+    if (showCsTimerDialog) {
+        CsTimerTransferDialog(
+            activeSessionName = sessionName,
+            onDismiss = { showCsTimerDialog = false },
+            onBuildExportJson = onBuildCsTimerExport,
+            onImportRawText = onImportCsTimer,
+            onShowMessage = onShowMessage,
         )
     }
 }

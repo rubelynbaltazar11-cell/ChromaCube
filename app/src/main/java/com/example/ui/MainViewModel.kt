@@ -3,6 +3,7 @@ package com.example.ui
 import android.app.Application
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.os.VibrationEffect
@@ -11,12 +12,15 @@ import android.os.VibratorManager
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.bluetooth.BleCubeManager
+import com.example.bluetooth.BleCubeUiState
 import com.example.data.local.AlgProgressEntity
 import com.example.data.local.CubeSessionEntity
 import com.example.data.local.CubeSolveEntity
 import com.example.data.local.LocalCubeRepository
 import com.example.data.preferences.OrientationMode
 import com.example.data.preferences.TimerSettings
+import com.example.data.preferences.WallpaperMode
 import com.example.domain.AlgStatus
 import com.example.domain.PuzzleType
 import com.example.domain.ScrambleGenerator
@@ -28,6 +32,7 @@ import com.example.domain.Wca3x3ScrambleService
 import com.example.ui.theme.RgbPreset
 import com.example.ui.theme.RgbScope
 import com.example.ui.theme.RgbSpeed
+import com.example.wallpaper.GalleryWallpaperStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -45,12 +50,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class FeedbackController(private val app: Application) {
+class FeedbackController(val app: Application) {
     private val toneGenerator: ToneGenerator? = try {
         ToneGenerator(AudioManager.STREAM_MUSIC, 65)
     } catch (_: Throwable) {
         null
     }
+    private val sfxEngine = SoundEffectsEngine().apply { preload() }
 
     fun vibrateTick(durationMs: Long, enabled: Boolean) {
         if (!enabled) return
@@ -82,11 +88,22 @@ class FeedbackController(private val app: Application) {
         }
     }
 
+    fun playTimerStartSwordDraw(enabled: Boolean) {
+        if (!enabled) return
+        sfxEngine.playSwordDraw()
+    }
+
+    fun playPbSlash(enabled: Boolean) {
+        if (!enabled) return
+        sfxEngine.playPbSlash()
+    }
+
     fun release() {
         try {
             toneGenerator?.release()
         } catch (_: Throwable) {
         }
+        sfxEngine.release()
     }
 }
 
@@ -207,6 +224,12 @@ class MainViewModel(
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
             initialValue = emptyMap(),
         )
+
+    private val bleManager = BleCubeManager(
+        context = feedback.app.applicationContext,
+        onSmartCubeActivity = { onBluetoothCubeActivity() },
+    )
+    val bleState: StateFlow<BleCubeUiState> = bleManager.state
 
     private val _timerState = MutableStateFlow(
         TimerUiState(
@@ -452,6 +475,7 @@ class MainViewModel(
         val now = SystemClock.elapsedRealtimeNanos()
         startNanos = now
         lastSplitNanos = now
+        feedback.playTimerStartSwordDraw(settings.value.sfxEnabled)
         _timerState.update {
             it.copy(
                 phase = TimerPhase.RUNNING,
@@ -519,6 +543,10 @@ class MainViewModel(
                 val newBestAo12 = (newStats.bestAo12 as? StatResult.Valid)?.timeMs
                 val prevBestAo12 = (prevStats.bestAo12 as? StatResult.Valid)?.timeMs
 
+                val beatSingle = effectiveNew != null && prevBestSingle != null && effectiveNew < prevBestSingle
+                val beatAo5 = newBestAo5 != null && prevBestAo5 != null && newBestAo5 < prevBestAo5
+                val beatAo12 = newBestAo12 != null && prevBestAo12 != null && newBestAo12 < prevBestAo12
+
                 val banner = when {
                     effectiveNew != null && (prevBestSingle == null || effectiveNew < prevBestSingle) ->
                         "NEW PB SINGLE!"
@@ -529,6 +557,9 @@ class MainViewModel(
                     else -> null
                 }
                 if (banner != null) showPbBanner(banner)
+                if (beatSingle || beatAo5 || beatAo12) {
+                    feedback.playPbSlash(settings.value.sfxEnabled)
+                }
             }.onFailure { e ->
                 _errorMessage.value = e.localizedMessage ?: "Failed to save solve"
             }
@@ -757,6 +788,18 @@ class MainViewModel(
         viewModelScope.launch { repository.settingsStore.updateHaptics(enabled) }
     }
 
+    fun setSfxEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsStore.updateSfxEnabled(enabled) }
+    }
+
+    fun playPreviewSwordDraw() {
+        feedback.playTimerStartSwordDraw(enabled = true)
+    }
+
+    fun playPreviewPbSlash() {
+        feedback.playPbSlash(enabled = true)
+    }
+
     fun setKeepScreenOn(enabled: Boolean) {
         viewModelScope.launch { repository.settingsStore.updateKeepScreenOn(enabled) }
     }
@@ -777,8 +820,110 @@ class MainViewModel(
         viewModelScope.launch { repository.settingsStore.updateLiveWallpaperEnabled(enabled) }
     }
 
+    fun setWallpaperMode(mode: WallpaperMode) {
+        viewModelScope.launch { repository.settingsStore.updateWallpaperMode(mode) }
+    }
+
+    fun cycleWallpaperMode() {
+        val current = settings.value
+        val modes = if (current.customWallpaperPath.isNotBlank()) {
+            listOf(
+                WallpaperMode.LIVE_RGB,
+                WallpaperMode.STATIC_GLOW,
+                WallpaperMode.GALLERY,
+                WallpaperMode.SOLID,
+            )
+        } else {
+            listOf(
+                WallpaperMode.LIVE_RGB,
+                WallpaperMode.STATIC_GLOW,
+                WallpaperMode.SOLID,
+            )
+        }
+        val idx = modes.indexOf(current.wallpaperMode).let { if (it < 0) 0 else it }
+        val next = modes[(idx + 1) % modes.size]
+        setWallpaperMode(next)
+    }
+
+    fun importGalleryWallpaper(uri: Uri) {
+        viewModelScope.launch {
+            GalleryWallpaperStorage.importFromUri(feedback.app.applicationContext, uri)
+                .onSuccess { path ->
+                    repository.settingsStore.updateCustomWallpaper(path, activate = true)
+                }
+                .onFailure { e ->
+                    _errorMessage.value = e.localizedMessage ?: "Failed to load wallpaper from gallery"
+                }
+        }
+    }
+
+    fun clearGalleryWallpaper() {
+        viewModelScope.launch {
+            GalleryWallpaperStorage.deleteSavedWallpapers(feedback.app.applicationContext)
+            repository.settingsStore.clearCustomWallpaper()
+        }
+    }
+
+    fun setGalleryWallpaperDim(dim: Float) {
+        viewModelScope.launch { repository.settingsStore.updateGalleryWallpaperDim(dim) }
+    }
+
     fun setOrientationMode(mode: OrientationMode) {
         viewModelScope.launch { repository.settingsStore.updateOrientationMode(mode) }
+    }
+
+    fun setBluetoothEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsStore.updateBluetoothEnabled(enabled) }
+    }
+
+    fun setBluetoothAutoTimer(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsStore.updateBluetoothAutoTimer(enabled) }
+    }
+
+    fun refreshBluetoothState() {
+        bleManager.refreshEnvironmentState()
+    }
+
+    fun startBluetoothScan() {
+        bleManager.startScan()
+    }
+
+    fun stopBluetoothScan() {
+        bleManager.stopScan()
+    }
+
+    fun connectBluetoothDevice(address: String) {
+        bleManager.connectToDevice(address)
+    }
+
+    fun disconnectBluetooth() {
+        bleManager.disconnect()
+    }
+
+    fun resetBluetoothTurnCounter() {
+        bleManager.resetTurnCounter()
+    }
+
+    private fun onBluetoothCubeActivity() {
+        val prefs = settings.value
+        if (!prefs.bluetoothEnabled || !prefs.bluetoothAutoTimer) return
+        val phase = _timerState.value.phase
+        if (phase == TimerPhase.IDLE || phase == TimerPhase.INSPECTION) {
+            startRunningSolve()
+        }
+    }
+
+    suspend fun exportCsTimerJson(onlyCurrentSession: Boolean): Result<Pair<String, Int>> {
+        val sessionId = if (onlyCurrentSession) activeSession.value?.id else null
+        return repository.exportCsTimerJson(onlySessionId = sessionId)
+    }
+
+    suspend fun importCsTimerText(rawText: String, mergeIntoCurrentSession: Boolean): Result<Pair<Int, Int>> {
+        return repository.importCsTimerData(
+            rawText = rawText,
+            fallbackSessionId = activeSession.value?.id,
+            mergeIntoCurrentSession = mergeIntoCurrentSession,
+        )
     }
 
     fun setAlgStatus(algId: String, status: AlgStatus) {
@@ -815,6 +960,7 @@ class MainViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        bleManager.release()
         feedback.release()
     }
 }

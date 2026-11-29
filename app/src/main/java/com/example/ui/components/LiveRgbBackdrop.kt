@@ -1,37 +1,119 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.RgbPreset
+import com.example.wallpaper.GalleryWallpaperStorage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+
+@Composable
+fun rememberGalleryImageBitmap(
+    imagePath: String,
+    maxDimensionPx: Int = 1920,
+): ImageBitmap? {
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, imagePath, maxDimensionPx) {
+        value = if (imagePath.isBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                GalleryWallpaperStorage.loadBitmap(imagePath, maxDimensionPx)?.asImageBitmap()
+            }
+        }
+    }
+    return bitmap
+}
+
+@Composable
+fun GalleryWallpaperBackdrop(
+    imagePath: String,
+    dimAlpha: Float,
+    darkMode: Boolean,
+    preset: RgbPreset,
+    phase: Float,
+    modifier: Modifier = Modifier,
+) {
+    val imageBitmap = rememberGalleryImageBitmap(imagePath = imagePath)
+    if (imageBitmap == null) {
+        LiveRgbBackdrop(
+            preset = preset,
+            phase = phase,
+            darkMode = darkMode,
+            animated = false,
+            modifier = modifier,
+        )
+        return
+    }
+
+    val scrimColor = if (darkMode) Color.Black else Color.White
+    val accent = preset.primaryAccent
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Image(
+            bitmap = imageBitmap,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(scrimColor.copy(alpha = dimAlpha.coerceIn(0f, 0.85f))),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            accent.copy(alpha = if (darkMode) 0.10f else 0.06f),
+                            Color.Transparent,
+                            scrimColor.copy(alpha = (dimAlpha * 0.35f).coerceIn(0f, 0.35f)),
+                        ),
+                    ),
+                ),
+        )
+    }
+}
 
 @Composable
 fun LiveRgbBackdrop(
     preset: RgbPreset,
     phase: Float,
     darkMode: Boolean,
+    animated: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val baseColors = preset.colors
     val c0 = baseColors.getOrElse(0) { Color.Cyan }
     val c1 = baseColors.getOrElse(1) { c0 }
     val c2 = baseColors.getOrElse(2 % baseColors.size) { c0 }
+    val effectivePhase = if (animated) phase else 0.14f
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
-        val angle = phase * 2f * PI.toFloat()
+        val angle = effectivePhase * 2f * PI.toFloat()
         val glowAlpha = if (darkMode) 0.16f else 0.09f
 
         // Orbiting RGB spectrum aura blobs

@@ -2,6 +2,7 @@ package com.example.data.local
 
 import com.example.data.preferences.SettingsDataStore
 import com.example.domain.AlgStatus
+import com.example.domain.CsTimerCodec
 import com.example.domain.PuzzleType
 import com.example.domain.SolvePenalty
 import kotlinx.coroutines.flow.Flow
@@ -166,5 +167,89 @@ class LocalCubeRepository(
                 updatedAtMs = now,
             )
         )
+    }
+
+    suspend fun exportCsTimerJson(onlySessionId: String? = null): Result<Pair<String, Int>> = runCatching {
+        val allSessions = dao.getAllSessionsOnce()
+        val targetSessions = if (onlySessionId.isNullOrBlank()) {
+            allSessions
+        } else {
+            allSessions.filter { it.id == onlySessionId }
+        }
+        val allSolves = dao.getAllSolvesOnce()
+        val bySession = allSolves.groupBy { it.sessionId }
+        val totalExported = targetSessions.sumOf { bySession[it.id]?.size ?: 0 }
+        val json = CsTimerCodec.exportSessions(targetSessions, bySession)
+        json to totalExported
+    }
+
+    suspend fun importCsTimerData(
+        rawText: String,
+        fallbackSessionId: String?,
+        mergeIntoCurrentSession: Boolean = false,
+    ): Result<Pair<Int, Int>> = runCatching {
+        val parsed = CsTimerCodec.importFromText(rawText).getOrThrow()
+        val existingSessions = dao.getAllSessionsOnce()
+        var importedSolves = 0
+        var touchedSessions = 0
+        var firstImportedSessionId: String? = null
+        val now = System.currentTimeMillis()
+
+        parsed.sessions.forEachIndexed { sIdx, importedSession ->
+            val targetSession = when {
+                mergeIntoCurrentSession && !fallbackSessionId.isNullOrBlank() ->
+                    existingSessions.firstOrNull { it.id == fallbackSessionId }
+                else ->
+                    existingSessions.firstOrNull {
+                        it.name.equals(importedSession.name, ignoreCase = true) &&
+                            PuzzleType.fromName(it.puzzleType) == importedSession.puzzleType
+                    }
+            }
+
+            val sessionId = if (targetSession != null) {
+                targetSession.id
+            } else {
+                val newId = "sess_${UUID.randomUUID().toString().take(8)}"
+                dao.insertSession(
+                    CubeSessionEntity(
+                        id = newId,
+                        name = importedSession.name,
+                        puzzleType = importedSession.puzzleType.name,
+                        createdAtMs = now + sIdx,
+                        updatedAtMs = now + sIdx,
+                    )
+                )
+                newId
+            }
+
+            if (firstImportedSessionId == null) {
+                firstImportedSessionId = sessionId
+            }
+
+            val entities = importedSession.solves.mapIndexed { idx, s ->
+                CubeSolveEntity(
+                    id = "solve_${UUID.randomUUID().toString().take(12)}",
+                    sessionId = sessionId,
+                    puzzleType = importedSession.puzzleType.name,
+                    rawTimeMs = s.rawTimeMs,
+                    penalty = s.penalty.name,
+                    scramble = s.scramble,
+                    splitsCsv = s.splitsMs.joinToString(","),
+                    note = s.note,
+                    createdAtMs = s.createdAtMs + idx,
+                    updatedAtMs = now,
+                )
+            }
+            if (entities.isNotEmpty()) {
+                dao.insertSolves(entities)
+                importedSolves += entities.size
+                touchedSessions++
+            }
+        }
+
+        if (firstImportedSessionId != null && !mergeIntoCurrentSession) {
+            settingsStore.updateActiveSessionId(firstImportedSessionId!!)
+        }
+        importedSolves to touchedSessions
     }
 }

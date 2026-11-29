@@ -67,14 +67,18 @@ import com.example.data.local.LocalCubeRepository
 import com.example.data.preferences.OrientationMode
 import com.example.data.preferences.SettingsDataStore
 import com.example.data.preferences.TimerSettings
+import com.example.data.preferences.WallpaperMode
 import com.example.ui.FeedbackController
 import com.example.ui.MainViewModel
 import com.example.ui.TimerPhase
+import com.example.ui.bluetooth.BluetoothSheet
+import com.example.ui.components.GalleryWallpaperBackdrop
 import com.example.ui.components.LiveRgbBackdrop
 import com.example.ui.components.RgbText
 import com.example.ui.components.rememberRgbPhase
 import com.example.ui.lab.LabScreen
 import com.example.ui.settings.SettingsSheet
+import com.example.ui.solves.CsTimerTransferDialog
 import com.example.ui.solves.SolvesScreen
 import com.example.ui.stats.StatsScreen
 import com.example.ui.theme.ChromaCubeTheme
@@ -184,6 +188,7 @@ private fun ChromaCubeApp(
     val solves by viewModel.solves.collectAsStateWithLifecycle()
     val stats by viewModel.sessionStats.collectAsStateWithLifecycle()
     val algProgress by viewModel.algProgress.collectAsStateWithLifecycle()
+    val bleState by viewModel.bleState.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
 
     DisposableEffect(settings.keepScreenOn) {
@@ -199,6 +204,8 @@ private fun ChromaCubeApp(
     val rgbPhase = rememberRgbPhase(settings.rgbSpeed)
     var currentDestination by rememberSaveable { mutableStateOf(AppDestination.TIMER) }
     var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
+    var showBluetoothSheet by rememberSaveable { mutableStateOf(false) }
+    var showCsTimerDialog by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -224,17 +231,29 @@ private fun ChromaCubeApp(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        if (settings.liveWallpaperEnabled) {
+        val hasGalleryPhoto = settings.wallpaperMode == WallpaperMode.GALLERY &&
+            settings.customWallpaperPath.isNotBlank()
+        val hasBackdrop = settings.wallpaperMode != WallpaperMode.SOLID
+        if (hasGalleryPhoto) {
+            GalleryWallpaperBackdrop(
+                imagePath = settings.customWallpaperPath,
+                dimAlpha = settings.galleryWallpaperDim,
+                darkMode = settings.darkMode,
+                preset = settings.rgbPreset,
+                phase = rgbPhase,
+            )
+        } else if (hasBackdrop) {
             LiveRgbBackdrop(
                 preset = settings.rgbPreset,
                 phase = rgbPhase,
                 darkMode = settings.darkMode,
+                animated = settings.wallpaperMode == WallpaperMode.LIVE_RGB,
             )
         }
         val useNavRail = maxWidth >= 600.dp
 
         Scaffold(
-            containerColor = if (settings.liveWallpaperEnabled) {
+            containerColor = if (hasBackdrop) {
                 Color.Transparent
             } else {
                 MaterialTheme.colorScheme.background
@@ -312,6 +331,7 @@ private fun ChromaCubeApp(
                         AppDestination.TIMER -> TimerScreen(
                             timerState = timerState,
                             settings = settings,
+                            bleState = bleState,
                             activeSession = activeSession,
                             sessions = sessions,
                             solves = solves,
@@ -331,10 +351,13 @@ private fun ChromaCubeApp(
                                 }
                             },
                             onCycleRgb = viewModel::cycleRgbPreset,
+                            onOpenBluetooth = { showBluetoothSheet = true },
+                            onToggleLiveWallpaper = viewModel::cycleWallpaperMode,
                             onOpenSettings = { showSettingsSheet = true },
                             onSelectSession = viewModel::selectSession,
                             onCreateSession = viewModel::createSession,
                             onToggleShowNet = viewModel::setShowCubeNet,
+                            onSelectMultiPhase = viewModel::setMultiPhaseCount,
                             onUpdateSolvePenalty = viewModel::updateSolvePenalty,
                             onDeleteSolveById = viewModel::deleteSolve,
                             onOpenHistoryTab = { currentDestination = AppDestination.SOLVES },
@@ -352,6 +375,11 @@ private fun ChromaCubeApp(
                             onUpdateNote = viewModel::updateSolveNote,
                             onDeleteSolve = viewModel::deleteSolve,
                             onAddManualSolve = viewModel::addManualSolve,
+                            onBuildCsTimerExport = viewModel::exportCsTimerJson,
+                            onImportCsTimer = viewModel::importCsTimerText,
+                            onShowMessage = { msg ->
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            },
                         )
                         AppDestination.STATS -> StatsScreen(
                             solves = solves,
@@ -389,11 +417,27 @@ private fun ChromaCubeApp(
             onToggleThreeDecimals = viewModel::setThreeDecimals,
             onSelectMultiPhase = viewModel::setMultiPhaseCount,
             onToggleHaptics = viewModel::setHaptics,
+            onToggleSfx = viewModel::setSfxEnabled,
+            onPreviewSwordStartSfx = { viewModel.playPreviewSwordDraw() },
+            onPreviewPbSlashSfx = { viewModel.playPreviewPbSlash() },
             onToggleKeepScreenOn = viewModel::setKeepScreenOn,
             onToggleDarkMode = viewModel::setDarkMode,
             onToggleGhostPace = viewModel::setShowGhostPace,
             onToggleLiveWallpaper = viewModel::setLiveWallpaperEnabled,
+            onSelectWallpaperMode = viewModel::setWallpaperMode,
+            onPickGalleryWallpaper = viewModel::importGalleryWallpaper,
+            onClearGalleryWallpaper = viewModel::clearGalleryWallpaper,
+            onChangeGalleryDim = viewModel::setGalleryWallpaperDim,
             onSelectOrientation = viewModel::setOrientationMode,
+            onToggleBluetoothEnabled = viewModel::setBluetoothEnabled,
+            onOpenBluetoothSheet = {
+                showSettingsSheet = false
+                showBluetoothSheet = true
+            },
+            onOpenCsTimerTransfer = {
+                showSettingsSheet = false
+                showCsTimerDialog = true
+            },
             onSetSystemLiveWallpaper = {
                 showSettingsSheet = false
                 val component = ComponentName(context, ChromaRgbWallpaperService::class.java)
@@ -417,6 +461,35 @@ private fun ChromaCubeApp(
             onRenameSession = viewModel::renameSession,
             onDeleteSession = viewModel::deleteSession,
             onClearCurrentSession = viewModel::clearCurrentSessionSolves,
+        )
+    }
+
+    if (showBluetoothSheet) {
+        BluetoothSheet(
+            bleState = bleState,
+            settings = settings,
+            rgbPhase = rgbPhase,
+            onDismiss = { showBluetoothSheet = false },
+            onRefreshEnv = viewModel::refreshBluetoothState,
+            onToggleBluetoothEnabled = viewModel::setBluetoothEnabled,
+            onToggleBluetoothAutoTimer = viewModel::setBluetoothAutoTimer,
+            onStartScan = viewModel::startBluetoothScan,
+            onStopScan = viewModel::stopBluetoothScan,
+            onConnectDevice = viewModel::connectBluetoothDevice,
+            onDisconnect = viewModel::disconnectBluetooth,
+            onResetTurnCounter = viewModel::resetBluetoothTurnCounter,
+        )
+    }
+
+    if (showCsTimerDialog) {
+        CsTimerTransferDialog(
+            activeSessionName = activeSession?.name ?: "Main 3x3",
+            onDismiss = { showCsTimerDialog = false },
+            onBuildExportJson = viewModel::exportCsTimerJson,
+            onImportRawText = viewModel::importCsTimerText,
+            onShowMessage = { msg ->
+                scope.launch { snackbarHostState.showSnackbar(msg) }
+            },
         )
     }
 }
