@@ -162,12 +162,14 @@ private fun Lesson3DCubeDiagram(step: AcademyStep) {
             contentAlignment = Alignment.Center,
         ) {
             Interactive3DCubeCanvas(
-                netState = appliedNet,
-                yawDeg = -34f,
-                pitchDeg = 25f,
-                onOrbitDelta = { _, _ -> },
-                modifier = Modifier.fillMaxSize(),
-            )
+    netState = appliedNet,
+    activeMoveToken = activeMove,
+    activeMoveProgress = activeFrac,
+    yawDeg = -34f,
+    pitchDeg = 25f,
+    onOrbitDrag = { _, _ -> },
+    modifier = Modifier.fillMaxSize(),
+) 
             Surface(
                 shape = RoundedCornerShape(8.dp),
                 color = Color.Black.copy(alpha = 0.55f),
