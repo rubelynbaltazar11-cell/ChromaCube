@@ -1,1 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ChromaCube" />
+  <title>ChromaCube</title>
+  <style>
+    :root {
+      --bg: #0b0d14;
+      --card: #131722;
+      --border: #252b3d;
+      --text: #f3f5fa;
+      --muted: #8b95b0;
+      --cyan: #00f5d4;
+      --purple: #9b5de5;
+      --pink: #f15bb5;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Roboto, sans-serif;
+      overflow: hidden;
+    }
+    .app {
+      display: flex; flex-direction: column; height: 100dvh;
+      padding: env(safe-area-inset-top, 14px) 16px env(safe-area-inset-bottom, 16px);
+      gap: 10px;
+    }
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center; padding-top: 6px;
+    }
+    .brand {
+      font-weight: 800; font-size: 18px; letter-spacing: 0.4px;
+      background: linear-gradient(90deg, var(--cyan), var(--purple), var(--pink));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .controls { display: flex; gap: 8px; align-items: center; }
+    select, button.pill {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600;
+    }
+    button.pill.active { border-color: var(--cyan); color: var(--cyan); }
+    .scramble-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+      padding: 12px 14px; text-align: center;
+      box-shadow: 0 0 24px rgba(155, 93, 229, 0.14);
+    }
+    .scramble-text {
+      font-size: 17px; font-weight: 700; letter-spacing: 0.6px; line-height: 1.45;
+    }
+    .scramble-sub {
+      margin-top: 6px; display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; color: var(--muted);
+    }
+    .timer-pad {
+      flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center;
+      background: radial-gradient(circle at center, rgba(155,93,229,0.16), rgba(11,13,20,0.95) 72%);
+      border: 1.5px solid var(--border); border-radius: 26px; position: relative;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .timer-pad.holding { border-color: #ffbe0b; box-shadow: 0 0 32px rgba(255,190,11,0.28); }
+    .timer-pad.ready { border-color: #00f5d4; box-shadow: 0 0 38px rgba(0,245,212,0.35); }
+    .timer-pad.inspecting { border-color: #f15bb5; box-shadow: 0 0 32px rgba(241,91,181,0.28); }
+    .time-display {
+      font-size: clamp(54px, 14vw, 84px); font-weight: 800; font-variant-numeric: tabular-nums;
+      background: linear-gradient(90deg, #00f5d4, #00bbf9, #9b5de5, #f15bb5);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .timer-pad.holding .time-display { -webkit-text-fill-color: #ffbe0b; }
+    .timer-pad.ready .time-display { -webkit-text-fill-color: #00f5d4; }
+    .timer-pad.inspecting .time-display { -webkit-text-fill-color: #f15bb5; }
+    .hint { margin-top: 8px; font-size: 13px; color: var(--muted); font-weight: 500; }
+    .stats-bar {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+    }
+    .stat-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 8px 6px; text-align: center;
+    }
+    .stat-label { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .stat-val { font-size: 15px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    @media (orientation: landscape) {
+      .app { padding: 8px 16px; gap: 6px; }
+      .scramble-card { padding: 6px 12px; border-radius: 12px; }
+      .scramble-text { font-size: 14px; line-height: 1.25; }
+      .scramble-sub { margin-top: 2px; }
+      .stats-bar { grid-template-columns: repeat(4, 1fr); }
+      .stat-box { padding: 4px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand">ChromaCube</div>
+      <div class="controls">
+        <select id="puzzleSelect" onchange="changePuzzle()">
+          <option value="3x3">3×3</option>
+          <option value="2x2">2×2</option>
+          <option value="4x4">4×4</option>
+          <option value="Pyraminx">Pyraminx</option>
+          <option value="Skewb">Skewb</option>
+        </select>
+        <button id="inspBtn" class="pill active" onclick="toggleInspection()">WCA 15s</button>
+        <button class="pill" onclick="clearSolves()">Reset</button>
+      </div>
+    </div>
 
+    <div class="scramble-card">
+      <div id="scrambleText" class="scramble-text">Loading scramble...</div>
+      <div class="scramble-sub">
+        <span id="solveCount">Solves: 0</span>
+        <span onclick="newScramble()" style="color:var(--cyan);font-weight:700;cursor:pointer;">↻ New Scramble</span>
+      </div>
+    </div>
+
+    <div id="timerPad" class="timer-pad">
+      <div id="timeDisplay" class="time-display">0.00</div>
+      <div id="hintText" class="hint">Tap for 15s WCA inspection</div>
+    </div>
+
+    <div class="stats-bar">
+      <div class="stat-box"><div class="stat-label">BEST</div><div id="bestVal" class="stat-val">-</div></div>
+      <div class="stat-box"><div class="stat-label">Ao5</div><div id="ao5Val" class="stat-val">-</div></div>
+      <div class="stat-box"><div class="stat-label">Ao12</div><div id="ao12Val" class="stat-val">-</div></div>
+      <div class="stat-box"><div class="stat-label">LAST</div><div id="lastVal" class="stat-val">-</div></div>
+    </div>
+  </div>
+
+  <script>
+    let puzzle = '3x3';
+    let inspectionEnabled = true;
+    let state = 'IDLE'; // IDLE | INSPECTING | HOLDING | READY | RUNNING
+    let holdTimer = null, rafId = null, inspInterval = null;
+    let startTime = 0, inspStart = 0, spoken8 = false, spoken12 = false;
+    let solves = JSON.parse(localStorage.getItem('chromacube_ios_solves') || '[]');
+
+    const pad = document.getElementById('timerPad');
+    const disp = document.getElementById('timeDisplay');
+    const hint = document.getElementById('hintText');
+
+    function speak(msg) {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(msg);
+        u.rate = 1.1;
+        window.speechSynthesis.speak(u);
+      }
+    }
+
+    function genScramble(type) {
+      const rand = arr => arr[Math.floor(Math.random() * arr.length)];
+      if (type === '2x2') {
+        const faces = ['R','U','F'], mods = ['', "'", '2'];
+        let out = [], last = '';
+        while (out.length < 9) { const f = rand(faces); if (f !== last) { out.push(f + rand(mods)); last = f; } }
+        return out.join(' ');
+      }
+      if (type === '4x4') {
+        const faces = ['R','L','U','D','F','B','Rw','Uw','Fw'], mods = ['', "'", '2'];
+        let out = [], last = '';
+        while (out.length < 40) { const f = rand(faces); if (f !== last) { out.push(f + rand(mods)); last = f; } }
+        return out.join(' ');
+      }
+      if (type === 'Pyraminx') {
+        const faces = ['U','L','R','B'], mods = ['', "'"], tips = ['u','l','r','b'];
+        let out = [], last = '';
+        while (out.length < 8) { const f = rand(faces); if (f !== last) { out.push(f + rand(mods)); last = f; } }
+        tips.forEach(t => { const m = rand(['', '', "'"]); if (m || Math.random() > 0.65) out.push(t + rand(mods)); });
+        return out.join(' ');
+      }
+      if (type === 'Skewb') {
+        const faces = ['R','L','U','B'], mods = ['', "'"];
+        let out = [], last = '';
+        while (out.length < 8) { const f = rand(faces); if (f !== last) { out.push(f + rand(mods)); last = f; } }
+        return out.join(' ');
+      }
+      const faces = ['R','L','U','D','F','B'], axis = {R:0,L:0,U:1,D:1,F:2,B:2}, mods = ['', "'", '2'];
+      let out = [], last = '', prevAxis = -1;
+      while (out.length < 20) {
+        const f = rand(faces);
+        if (f !== last && !(axis[f] === prevAxis && out.length >= 2 && axis[out[out.length-2][0]] === prevAxis)) {
+          prevAxis = axis[f]; last = f; out.push(f + rand(mods));
+        }
+      }
+      return out.join(' ');
+    }
+
+    function newScramble() {
+      document.getElementById('scrambleText').textContent = genScramble(puzzle);
+    }
+
+    function changePuzzle() {
+      puzzle = document.getElementById('puzzleSelect').value;
+      newScramble();
+      updateStats();
+    }
+
+    function toggleInspection() {
+      inspectionEnabled = !inspectionEnabled;
+      const btn = document.getElementById('inspBtn');
+      btn.classList.toggle('active', inspectionEnabled);
+      btn.textContent = inspectionEnabled ? 'WCA 15s' : 'No Insp';
+      hint.textContent = inspectionEnabled ? 'Tap for 15s WCA inspection' : 'Hold to start timer';
+    }
+
+    function fmt(ms) {
+      const s = ms / 1000;
+      if (s < 60) return s.toFixed(2);
+      const m = Math.floor(s / 60);
+      const rem = (s % 60).toFixed(2).padStart(5, '0');
+      return `${m}:${rem}`;
+    }
+
+    function calcAvg(list, n) {
+      if (list.length < n) return '-';
+      const slice = list.slice(-n).sort((a, b) => a - b);
+      const trimmed = slice.slice(1, -1);
+      const avg = trimmed.reduce((a, b) => a + b, 0) / trimmed.length;
+      return fmt(avg);
+    }
+
+    function updateStats() {
+      const filtered = solves.filter(x => x.p === puzzle).map(x => x.t);
+      document.getElementById('solveCount').textContent = `Solves: ${filtered.length}`;
+    document.getElementById('ao5Val').textContent = calcAvg(filtered, 5);
+document.getElementById('ao12Val').textContent = calcAvg(filtered, 12);
+document.getElementById('lastVal').textContent = filtered.length ? fmt(filtered[filtered.length - 1]) : '-';
+}
+function clearSolves() {
+if (!confirm('Reset solves for ' + puzzle + '?')) return;
+solves = solves.filter(x => x.p !== puzzle);
+localStorage.setItem('chromacube_ios_solves', JSON.stringify(solves));
+updateStats();
+}
+function startInspection() {
+state = 'INSPECTING';
+inspStart = performance.now();
+spoken8 = false; spoken12 = false;
+pad.className = 'timer-pad inspecting';
+hint.textContent = 'Hold screen to ready timer';
+inspInterval = setInterval(() => {
+const elapsed = (performance.now() - inspStart) / 1000;
+const rem = Math.ceil(15 - elapsed);
+if (elapsed >= 8 && !spoken8) { spoken8 = true; speak('Eight seconds'); }
+if (elapsed >= 12 && !spoken12) { spoken12 = true; speak('Twelve seconds'); }
+if (rem > 0) disp.textContent = rem.toString();
+else if (elapsed < 17) disp.textContent = '+2';
+else disp.textContent = 'DNF';
+}, 80);
+}
+function beginHold() {
+state = 'HOLDING';
+pad.className = 'timer-pad holding';
+holdTimer = setTimeout(() => {
+state = 'READY';
+pad.className = 'timer-pad ready';
+disp.textContent = '0.00';
+hint.textContent = 'Release to start!';
+}, 300);
+}
+function startSolve() {
+clearInterval(inspInterval);
+state = 'RUNNING';
+pad.className = 'timer-pad';
+hint.textContent = 'Tap anywhere to stop';
+startTime = performance.now();
+const tick = () => {
+if (state !== 'RUNNING') return;
+disp.textContent = fmt(performance.now() - startTime);
+rafId = requestAnimationFrame(tick);
+};
+rafId = requestAnimationFrame(tick);
+}
+function stopSolve() {
+cancelAnimationFrame(rafId);
+const finalMs = Math.round(performance.now() - startTime);
+disp.textContent = fmt(finalMs);
+state = 'IDLE';
+pad.className = 'timer-pad';
+hint.textContent = inspectionEnabled ? 'Tap for 15s WCA inspection' : 'Hold to start timer';
+solves.push({ p: puzzle, t: finalMs, d: Date.now() });
+localStorage.setItem('chromacube_ios_solves', JSON.stringify(solves));
+updateStats();
+newScramble();
+}
+pad.addEventListener('pointerdown', (e) => {
+e.preventDefault();
+if (state === 'RUNNING') { stopSolve(); return; }
+if (state === 'IDLE') {
+if (inspectionEnabled) startInspection();
+else beginHold();
+} else if (state === 'INSPECTING') {
+beginHold();
+}
+});
+pad.addEventListener('pointerup', (e) => {
+e.preventDefault();
+clearTimeout(holdTimer);
+if (state === 'READY') startSolve();
+else if (state === 'HOLDING') {
+state = inspectionEnabled ? 'INSPECTING' : 'IDLE';
+pad.className = inspectionEnabled ? 'timer-pad inspecting' : 'timer-pad';
+}
+});
+newScramble();
+updateStats();
+  <FollowUp>
+Once you paste this into **`docs/index.html`** and enable **GitHub Pages (`/docs`)** under **Settings → Pages**, let me know if your **`github.io`** link works on iPhone!
+</FollowUp>
