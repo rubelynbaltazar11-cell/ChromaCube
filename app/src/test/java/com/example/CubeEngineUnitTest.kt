@@ -1,7 +1,12 @@
 package com.example
 
+import com.example.domain.AlgCategory
+import com.example.domain.AlgorithmCatalog
 import com.example.domain.CubeFace
+import com.example.domain.CubeNetState
 import com.example.domain.CubeSimulator
+import com.example.domain.F2lSlot
+import com.example.domain.FingertrickCatalog
 import com.example.domain.PuzzleType
 import com.example.domain.ScrambleGenerator
 import com.example.domain.SolvePenalty
@@ -129,5 +134,138 @@ class CubeEngineUnitTest {
             assertEquals(face, state6.faces.getValue(face)[0][0])
             assertEquals(face, state7.faces.getValue(face)[3][3])
         }
+    }
+
+    private fun assertF2lSolved(state: CubeNetState, label: String) {
+        val d = state.faces.getValue(CubeFace.D)
+        for (r in 0..2) {
+            for (c in 0..2) {
+                assertEquals("$label broke D[$r][$c]", CubeFace.D, d[r][c])
+            }
+        }
+        listOf(CubeFace.F, CubeFace.R, CubeFace.B, CubeFace.L).forEach { face ->
+            val grid = state.faces.getValue(face)
+            for (r in 1..2) {
+                for (c in 0..2) {
+                    assertEquals("$label broke $face[$r][$c]", face, grid[r][c])
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `all 57 OLL algorithms orient U layer without disturbing F2L and have distinct diagrams`() {
+        val olls = AlgorithmCatalog.all.filter { it.category == AlgCategory.OLL }
+        assertEquals(57, olls.size)
+
+        val signatures = mutableSetOf<String>()
+        olls.forEach { alg ->
+            assertTrue("${alg.id} missing recognitionCue", alg.recognitionCue.isNotBlank())
+            assertTrue("${alg.id} missing fingertrickTip", alg.fingertrickTip.isNotBlank())
+            val setup = CubeSimulator.simulate(3, CubeSimulator.invertNotation(alg.notation))
+            assertF2lSolved(setup, alg.id)
+            assertTrue("${alg.id} did not un-orient any U stickers", alg.topYellowMask.count { it } < 9)
+            assertTrue("${alg.id} duplicate visualSignature", signatures.add(alg.visualSignature()))
+        }
+    }
+
+    @Test
+    fun `all 21 PLL algorithms preserve U orientation and F2L and have distinct diagrams`() {
+        val plls = AlgorithmCatalog.all.filter { it.category == AlgCategory.PLL }
+        assertEquals(21, plls.size)
+
+        val signatures = mutableSetOf<String>()
+        plls.forEach { alg ->
+            assertTrue("${alg.id} missing recognitionCue", alg.recognitionCue.isNotBlank())
+            assertTrue("${alg.id} missing fingertrickTip", alg.fingertrickTip.isNotBlank())
+            val setup = CubeSimulator.simulate(3, CubeSimulator.invertNotation(alg.notation))
+            assertF2lSolved(setup, alg.id)
+            val u = setup.faces.getValue(CubeFace.U)
+            for (r in 0..2) {
+                for (c in 0..2) {
+                    assertEquals("${alg.id} disturbed U[$r][$c]", CubeFace.U, u[r][c])
+                }
+            }
+            assertTrue("${alg.id} duplicate visualSignature", signatures.add(alg.visualSignature()))
+        }
+    }
+
+    @Test
+    fun `all 41 F2L cases across all 4 slots preserve cross and other 3 slots`() {
+        val f2ls = AlgorithmCatalog.all.filter { it.category == AlgCategory.F2L }
+        assertEquals(41, f2ls.size)
+
+        f2ls.forEach { alg ->
+            assertTrue("${alg.id} missing recognitionCue", alg.recognitionCue.isNotBlank())
+            assertTrue("${alg.id} missing fingertrickTip", alg.fingertrickTip.isNotBlank())
+            F2lSlot.entries.forEach { slot ->
+                val slotAlg = alg.notationForSlot(slot)
+                val setup = CubeSimulator.simulate(3, CubeSimulator.invertNotation(slotAlg))
+                val d = setup.faces.getValue(CubeFace.D)
+                val f = setup.faces.getValue(CubeFace.F)
+                val r = setup.faces.getValue(CubeFace.R)
+                val b = setup.faces.getValue(CubeFace.B)
+                val l = setup.faces.getValue(CubeFace.L)
+
+                // White cross preserved
+                assertEquals("${alg.id} $slot D[0][1]", CubeFace.D, d[0][1])
+                assertEquals("${alg.id} $slot D[1][0]", CubeFace.D, d[1][0])
+                assertEquals("${alg.id} $slot D[1][2]", CubeFace.D, d[1][2])
+                assertEquals("${alg.id} $slot D[2][1]", CubeFace.D, d[2][1])
+                assertEquals("${alg.id} $slot D[1][1]", CubeFace.D, d[1][1])
+                assertEquals("${alg.id} $slot F[2][1]", CubeFace.F, f[2][1])
+                assertEquals("${alg.id} $slot R[2][1]", CubeFace.R, r[2][1])
+                assertEquals("${alg.id} $slot B[2][1]", CubeFace.B, b[2][1])
+                assertEquals("${alg.id} $slot L[2][1]", CubeFace.L, l[2][1])
+
+                // Non-target slots must remain solved
+                if (slot != F2lSlot.FRONT_RIGHT) {
+                    assertEquals("${alg.id} $slot FR corner D", CubeFace.D, d[0][2])
+                    assertEquals("${alg.id} $slot FR corner F", CubeFace.F, f[2][2])
+                    assertEquals("${alg.id} $slot FR corner R", CubeFace.R, r[2][0])
+                    assertEquals("${alg.id} $slot FR edge F", CubeFace.F, f[1][2])
+                    assertEquals("${alg.id} $slot FR edge R", CubeFace.R, r[1][0])
+                }
+                if (slot != F2lSlot.FRONT_LEFT) {
+                    assertEquals("${alg.id} $slot FL corner D", CubeFace.D, d[0][0])
+                    assertEquals("${alg.id} $slot FL corner F", CubeFace.F, f[2][0])
+                    assertEquals("${alg.id} $slot FL corner L", CubeFace.L, l[2][2])
+                    assertEquals("${alg.id} $slot FL edge F", CubeFace.F, f[1][0])
+                    assertEquals("${alg.id} $slot FL edge L", CubeFace.L, l[1][2])
+                }
+                if (slot != F2lSlot.BACK_RIGHT) {
+                    assertEquals("${alg.id} $slot BR corner D", CubeFace.D, d[2][2])
+                    assertEquals("${alg.id} $slot BR corner R", CubeFace.R, r[2][2])
+                    assertEquals("${alg.id} $slot BR corner B", CubeFace.B, b[2][0])
+                    assertEquals("${alg.id} $slot BR edge R", CubeFace.R, r[1][2])
+                    assertEquals("${alg.id} $slot BR edge B", CubeFace.B, b[1][0])
+                }
+                if (slot != F2lSlot.BACK_LEFT) {
+                    assertEquals("${alg.id} $slot BL corner D", CubeFace.D, d[2][0])
+                    assertEquals("${alg.id} $slot BL corner B", CubeFace.B, b[2][2])
+                    assertEquals("${alg.id} $slot BL corner L", CubeFace.L, l[2][0])
+                    assertEquals("${alg.id} $slot BL edge B", CubeFace.B, b[1][2])
+                    assertEquals("${alg.id} $slot BL edge L", CubeFace.L, l[1][0])
+                }
+
+                // Target slot must actually be unsolved in setup
+                val targetSolved = when (slot) {
+                    F2lSlot.FRONT_RIGHT -> d[0][2] == CubeFace.D && f[2][2] == CubeFace.F && f[1][2] == CubeFace.F && r[1][0] == CubeFace.R
+                    F2lSlot.FRONT_LEFT -> d[0][0] == CubeFace.D && f[2][0] == CubeFace.F && f[1][0] == CubeFace.F && l[1][2] == CubeFace.L
+                    F2lSlot.BACK_RIGHT -> d[2][2] == CubeFace.D && r[2][2] == CubeFace.R && r[1][2] == CubeFace.R && b[1][0] == CubeFace.B
+                    F2lSlot.BACK_LEFT -> d[2][0] == CubeFace.D && b[2][2] == CubeFace.B && b[1][2] == CubeFace.B && l[1][0] == CubeFace.L
+                }
+                assertFalse("${alg.id} $slot had target slot already solved!", targetSolved)
+            }
+        }
+    }
+
+    @Test
+    fun `fingertrick catalog has lessons and recognition guides for all categories`() {
+        assertTrue(FingertrickCatalog.lessons.size >= 6)
+        assertEquals(
+            setOf(AlgCategory.F2L, AlgCategory.OLL, AlgCategory.PLL),
+            FingertrickCatalog.recognitionGuide.map { it.category }.toSet(),
+        )
     }
 }
