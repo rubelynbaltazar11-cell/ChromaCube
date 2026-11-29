@@ -57,6 +57,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -263,50 +264,57 @@ private fun AlgorithmsHub(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            ) {
-                AlgCategory.entries.forEach { cat ->
-                    val count = categoryCounts[cat] ?: 0
-                    FilterChip(
-                        selected = category == cat,
-                        onClick = { category = cat },
-                        label = { Text("${cat.label} ($count)") },
-                        modifier = Modifier.testTag("alg_category_${cat.name.lowercase()}"),
+            // Dedicated OLL / PLL / F2L Tab Bar
+    val categories = AlgCategory.entries
+    val selectedCatIndex = categories.indexOf(category).coerceAtLeast(0)
+    TabRow(
+        selectedTabIndex = selectedCatIndex,
+        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp)),
+    ) {
+        categories.forEach { cat ->
+            val count = categoryCounts[cat] ?: 0
+            Tab(
+                selected = category == cat,
+                onClick = { category = cat },
+                text = {
+                    Text(
+                        text = "${cat.label} ($count)",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
                     )
-                }
-            }
-
-            Spacer(Modifier.width(6.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(
-                    onClick = { onOpenRecognitionGuide(category) },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier.testTag("open_recognition_guide_button"),
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Recognition guide", modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Recognize")
-                }
-
-                Button(
-                    onClick = { quizMode = true },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.testTag("start_alg_quiz_button"),
-                ) {
-                    Icon(Icons.Default.Casino, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Quiz")
-                }
-            }
+                },
+            )
         }
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    // Dedicated Recognize & Quiz Action Row
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedButton(
+            onClick = { onOpenRecognitionGuide(category) },
+            modifier = Modifier.weight(1f),
+        ) {
+            Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text("Recognize")
+        }
+        Button(
+            onClick = { quizMode = true },
+            modifier = Modifier.weight(1f),
+        ) {
+            Icon(Icons.Default.Casino, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text("Quiz")
+        }
+    }
+
 
         Spacer(Modifier.height(6.dp))
 
