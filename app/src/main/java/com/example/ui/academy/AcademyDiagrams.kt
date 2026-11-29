@@ -325,7 +325,7 @@ private fun LessonNxN2DFaceDiagram(step: AcademyStep) {
 @Composable
 private fun MiniFaceGrid(
     label: String,
-    grid: List<List<CubeFace>>,
+    grid: Array<Array<CubeFace>>,
     modifier: Modifier = Modifier,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
