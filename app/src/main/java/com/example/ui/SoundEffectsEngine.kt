@@ -3,6 +3,9 @@ package com.example.ui
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.content.Context
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -129,6 +132,25 @@ class SoundEffectsEngine {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val swordDrawPcm by lazy { SoundWaveformSynthesizer.createSwordDrawSamples() }
     private val pbSlashPcm by lazy { SoundWaveformSynthesizer.createPbSlashSamples() }
+        private var tts: TextToSpeech? = null
+    private var ttsReady = false
+
+    fun initVoice(context: Context) {
+        if (tts != null) return
+        val appCtx = context.applicationContext
+        tts = TextToSpeech(appCtx) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                tts?.language = Locale.US
+                ttsReady = true
+            }
+        }
+    }
+
+    fun speakVoiceAlert(text: String) {
+        if (ttsReady) {
+            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "inspection_alert")
+        }
+    }
 
     fun preload() {
         scope.launch {
@@ -187,6 +209,10 @@ class SoundEffectsEngine {
     }
 
     fun release() {
+                tts?.stop()
+        tts?.shutdown()
+        tts = null
+        ttsReady = false
         scope.cancel()
     }
 }
