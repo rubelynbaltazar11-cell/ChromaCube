@@ -301,7 +301,7 @@ private fun AlgorithmsHub(
             onClick = { onOpenRecognitionGuide(category) },
             modifier = Modifier.weight(1f),
         ) {
-            Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null)
+            Icon(Icons.Default.School, contentDescription = null)
             Spacer(Modifier.width(6.dp))
             Text("Recognize")
         }
