@@ -342,7 +342,7 @@ internal fun ScrambleDisplayCard(
                 RoundedCornerShape(20.dp),
             ),
     ) {
-        Column(modifier = Modifier.padding(if (compactMode || centeredLandscape) 10.dp else 12.dp)) {
+        Column(modifier = Modifier.padding(horizontal = if (centeredLandscape) 12.dp else if (compactMode) 12.dp else 16.dp, vertical = if (centeredLandscape) 4.dp else if (compactMode) 10.dp else 14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -370,7 +370,7 @@ internal fun ScrambleDisplayCard(
                             cm.setPrimaryClip(ClipData.newPlainText("Scramble", rawScramble))
                             onShowMessage("Scramble copied")
                         }
-                        .padding(4.dp)
+                        .padding(if (centeredLandscape) 1.dp else 4.dp)
                         .testTag("main_scramble_text"),
                 )
 
@@ -382,8 +382,8 @@ internal fun ScrambleDisplayCard(
                         onClick = onExpandNet,
                         modifier = Modifier
                             .size(
-                                width = if (compactMode) 72.dp else 86.dp,
-                                height = if (compactMode) 54.dp else 64.dp,
+                                width = if (centeredLandscape) 64.dp else if (compactMode) 82.dp else 96.dp,
+height = if (centeredLandscape) 46.dp else if (compactMode) 60.dp else 72.dp,
                             )
                             .background(
                                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
