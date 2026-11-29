@@ -389,7 +389,7 @@ fun SettingsSheet(
                 )
                 ToggleRow(
                     title = "8s / 12s Inspection Alerts",
-                    subtitle = "Audio & haptic warning cues during inspection",
+                    subtitle = "Spoken voice alert at 8s ('Eight seconds') & 12s + haptics",
                     checked = settings.inspectionAlertsEnabled,
                     onCheckedChange = onToggleInspectionAlerts,
                 )
@@ -439,8 +439,8 @@ fun SettingsSheet(
                     onCheckedChange = onToggleKeepScreenOn,
                 )
                 ToggleRow(
-                    title = "Live Ghost Pace Bar",
-                    subtitle = "Compare live solve pace against your current Ao5",
+                    title = "Ghost Replay Race (Beat PB)",
+                    subtitle = "Race your Personal Best with live split delta & phase checkpoints",
                     checked = settings.showGhostPace,
                     onCheckedChange = onToggleGhostPace,
                 )

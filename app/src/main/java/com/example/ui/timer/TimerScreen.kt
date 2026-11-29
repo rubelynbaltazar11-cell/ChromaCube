@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -81,11 +82,13 @@ fun TimerScreen(
     activeSession: CubeSessionEntity?,
     sessions: List<CubeSessionEntity>,
     solves: List<CubeSolveEntity>,
+    pbSolve: CubeSolveEntity?,
     activePuzzle: PuzzleType,
     stats: SessionStats,
     rgbPhase: Float,
     onPadPressDown: () -> Unit,
     onPadRelease: () -> Unit,
+    onPadTouchCancel: () -> Unit,
     onCancelInspection: () -> Unit,
     onNewScramble: () -> Unit,
     onCustomScramble: (String) -> Unit,
@@ -93,6 +96,7 @@ fun TimerScreen(
     onDeleteLastSolve: () -> Unit,
     onSaveLastNote: (String) -> Unit,
     onCycleRgb: () -> Unit,
+    onOpenScanner: () -> Unit,
     onOpenBluetooth: () -> Unit,
     onToggleLiveWallpaper: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -102,6 +106,7 @@ fun TimerScreen(
     onSelectMultiPhase: (Int) -> Unit,
     onUpdateSolvePenalty: (String, SolvePenalty) -> Unit,
     onDeleteSolveById: (String) -> Unit,
+    onOpenSolveReplay: (CubeSolveEntity) -> Unit,
     onOpenHistoryTab: () -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -138,105 +143,142 @@ fun TimerScreen(
             ?: (stats.bestSingle as? StatResult.Valid)?.timeMs
     }
 
+    val lastSolveEntity = remember(timerState.lastSolveId, solves) {
+        timerState.lastSolveId?.let { id -> solves.firstOrNull { it.id == id } }
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
+        val isLandscape = maxWidth > maxHeight
         val compactHeight = maxHeight < 680.dp
-        val ultraCompactHeight = maxHeight < 520.dp
-        val isLandscapeCompact = maxWidth > maxHeight && maxHeight < 540.dp
+        val ultraCompactHeight = maxHeight < 430.dp
         val timerFontSize = when {
-            isLandscapeCompact -> 58.sp
+            isLandscape && maxHeight < 540.dp -> 56.sp
+            isLandscape -> 68.sp
             maxWidth < 360.dp -> 54.sp
             compactHeight -> 64.sp
             maxWidth < 460.dp -> 70.sp
             else -> 82.sp
         }
 
-        if (isLandscapeCompact && !isZen) {
-            Row(
+        if (isLandscape) {
+            Column(
                 modifier = Modifier
+                    .widthIn(max = 920.dp)
                     .fillMaxSize()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(
-                    modifier = Modifier
-                        .weight(0.47f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                AnimatedVisibility(
+                    visible = !isZen,
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(140)),
                 ) {
-                    TimerHeaderRow(
-                        activeSession = activeSession,
-                        activePuzzle = activePuzzle,
-                        settings = settings,
-                        bleState = bleState,
-                        rgbPhase = rgbPhase,
-                        onOpenSessionPicker = { showSessionSheet = true },
-                        onCycleRgb = onCycleRgb,
-                        onOpenBluetooth = onOpenBluetooth,
-                        onToggleLiveWallpaper = onToggleLiveWallpaper,
-                        onOpenSettings = onOpenSettings,
-                    )
-                    ScrambleDisplayCard(
-                        context = context,
-                        rawScramble = timerState.currentScramble,
-                        formattedScramble = formattedScramble,
-                        activePuzzle = activePuzzle,
-                        isWca3x3Valid = isWca3x3Valid,
-                        settings = settings,
-                        compactMode = true,
-                        onExpandNet = { showExpandedNet = true },
-                        onToggleShowNet = onToggleShowNet,
-                        onSelectMultiPhase = onSelectMultiPhase,
-                        onOpenCustomScramble = { showCustomScrambleDialog = true },
-                        onNewScramble = onNewScramble,
-                        onShowMessage = onShowMessage,
-                    )
-                    HudStatsBar(
-                        stats = stats,
-                        settings = settings,
-                        rgbPhase = rgbPhase,
-                    )
-                    InlineHistoryListCard(
-                        solves = solves,
-                        bestSingleMs = bestSingleMs,
-                        settings = settings,
-                        maxListHeightDp = 96,
-                        onSelectSolve = { selectedHistorySolve = it },
-                        onDeleteSolve = onDeleteSolveById,
-                        onOpenHistoryTab = onOpenHistoryTab,
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        TimerHeaderRow(
+                            activeSession = activeSession,
+                            activePuzzle = activePuzzle,
+                            settings = settings,
+                            bleState = bleState,
+                            rgbPhase = rgbPhase,
+                            onOpenSessionPicker = { showSessionSheet = true },
+                            onCycleRgb = onCycleRgb,
+                            onOpenScanner = onOpenScanner,
+                            onOpenBluetooth = onOpenBluetooth,
+                            onToggleLiveWallpaper = onToggleLiveWallpaper,
+                            onOpenSettings = onOpenSettings,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        // Centered scramble in the middle in landscape
+                        ScrambleDisplayCard(
+                            context = context,
+                            rawScramble = timerState.currentScramble,
+                            formattedScramble = formattedScramble,
+                            activePuzzle = activePuzzle,
+                            isWca3x3Valid = isWca3x3Valid,
+                            settings = settings,
+                            compactMode = true,
+                            centeredLandscape = true,
+                            onExpandNet = { showExpandedNet = true },
+                            onToggleShowNet = onToggleShowNet,
+                            onSelectMultiPhase = onSelectMultiPhase,
+                            onOpenCustomScramble = { showCustomScrambleDialog = true },
+                            onNewScramble = onNewScramble,
+                            onShowMessage = onShowMessage,
+                        )
+                    }
                 }
 
-                Column(
-                    modifier = Modifier
-                        .weight(0.53f)
-                        .fillMaxHeight(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                Spacer(modifier = Modifier.height(6.dp))
+
+                TimerTouchArena(
+                    timerState = timerState,
+                    settings = settings,
+                    rgbPhase = rgbPhase,
+                    timerFontSize = timerFontSize,
+                    pbSolve = pbSolve,
+                    ghostTargetMs = ghostTargetMs,
+                    isZen = isZen,
+                    onPadPressDown = onPadPressDown,
+                    onPadRelease = onPadRelease,
+                    onPadTouchCancel = onPadTouchCancel,
+                    onCancelInspection = onCancelInspection,
+                    modifier = Modifier.weight(1f),
+                )
+
+                AnimatedVisibility(
+                    visible = !isZen,
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(140)),
                 ) {
-                    TimerTouchArena(
-                        timerState = timerState,
-                        settings = settings,
-                        rgbPhase = rgbPhase,
-                        timerFontSize = timerFontSize,
-                        ghostTargetMs = ghostTargetMs,
-                        isZen = isZen,
-                        onPadPressDown = onPadPressDown,
-                        onPadRelease = onPadRelease,
-                        onCancelInspection = onCancelInspection,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (timerState.lastSolveId != null) {
-                        PostSolveActionsRow(
-                            lastSolvePenalty = timerState.lastSolvePenalty,
-                            onTogglePenalty = onTogglePenalty,
-                            onOpenNoteDialog = { showNoteDialog = true },
-                            onDeleteLastSolve = onDeleteLastSolve,
-                        )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (timerState.lastSolveId != null) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            PostSolveActionsRow(
+                                lastSolvePenalty = timerState.lastSolvePenalty,
+                                onTogglePenalty = onTogglePenalty,
+                                onOpenNoteDialog = { showNoteDialog = true },
+                                onDeleteLastSolve = onDeleteLastSolve,
+                                onReplayLastSolve = lastSolveEntity?.let { s -> { onOpenSolveReplay(s) } },
+                            )
+                        }
+                        if (!ultraCompactHeight) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                androidx.compose.foundation.layout.Box(modifier = Modifier.weight(1.1f)) {
+                                    HudStatsBar(
+                                        stats = stats,
+                                        settings = settings,
+                                        rgbPhase = rgbPhase,
+                                        compact = true,
+                                    )
+                                }
+                                androidx.compose.foundation.layout.Box(modifier = Modifier.weight(1f)) {
+                                    CompactRecentSolvesBar(
+                                        solves = solves,
+                                        bestSingleMs = bestSingleMs,
+                                        settings = settings,
+                                        onSelectSolve = { selectedHistorySolve = it },
+                                        onOpenHistoryTab = onOpenHistoryTab,
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
                     }
                 }
             }
@@ -262,6 +304,7 @@ fun TimerScreen(
                             rgbPhase = rgbPhase,
                             onOpenSessionPicker = { showSessionSheet = true },
                             onCycleRgb = onCycleRgb,
+                            onOpenScanner = onOpenScanner,
                             onOpenBluetooth = onOpenBluetooth,
                             onToggleLiveWallpaper = onToggleLiveWallpaper,
                             onOpenSettings = onOpenSettings,
@@ -292,10 +335,12 @@ fun TimerScreen(
                     settings = settings,
                     rgbPhase = rgbPhase,
                     timerFontSize = timerFontSize,
+                    pbSolve = pbSolve,
                     ghostTargetMs = ghostTargetMs,
                     isZen = isZen,
                     onPadPressDown = onPadPressDown,
                     onPadRelease = onPadRelease,
+                    onPadTouchCancel = onPadTouchCancel,
                     onCancelInspection = onCancelInspection,
                     modifier = Modifier.weight(1f),
                 )
@@ -316,6 +361,7 @@ fun TimerScreen(
                                 onTogglePenalty = onTogglePenalty,
                                 onOpenNoteDialog = { showNoteDialog = true },
                                 onDeleteLastSolve = onDeleteLastSolve,
+                                onReplayLastSolve = lastSolveEntity?.let { s -> { onOpenSolveReplay(s) } },
                             )
                         }
                         Spacer(modifier = Modifier.height(if (compactHeight) 4.dp else 6.dp))
@@ -323,16 +369,15 @@ fun TimerScreen(
                             stats = stats,
                             settings = settings,
                             rgbPhase = rgbPhase,
+                            compact = compactHeight,
                         )
                         if (!ultraCompactHeight) {
-                            Spacer(modifier = Modifier.height(if (compactHeight) 6.dp else 8.dp))
-                            InlineHistoryListCard(
+                            Spacer(modifier = Modifier.height(if (compactHeight) 5.dp else 6.dp))
+                            CompactRecentSolvesBar(
                                 solves = solves,
                                 bestSingleMs = bestSingleMs,
                                 settings = settings,
-                                maxListHeightDp = if (compactHeight) 74 else 104,
                                 onSelectSolve = { selectedHistorySolve = it },
-                                onDeleteSolve = onDeleteSolveById,
                                 onOpenHistoryTab = onOpenHistoryTab,
                             )
                         }
@@ -679,6 +724,19 @@ fun TimerScreen(
                             },
                             label = { Text("DNF") },
                         )
+                    }
+                    Button(
+                        onClick = {
+                            selectedHistorySolve = null
+                            onOpenSolveReplay(solve)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dialog_replay_solve_button"),
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("3D Replay & Alternative Solutions")
                     }
                 }
             },

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.ImportExport
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapVert
@@ -109,6 +110,7 @@ fun SolvesScreen(
     onUpdateNote: (String, String) -> Unit,
     onDeleteSolve: (String) -> Unit,
     onAddManualSolve: (Long, SolvePenalty, String) -> Unit,
+    onOpenSolveReplay: (CubeSolveEntity) -> Unit,
     onBuildCsTimerExport: suspend (Boolean) -> Result<Pair<String, Int>>,
     onImportCsTimer: suspend (String, Boolean) -> Result<Pair<Int, Int>>,
     onShowMessage: (String) -> Unit,
@@ -683,6 +685,20 @@ fun SolvesScreen(
                                 .aspectRatio(1.33f),
                         )
                     }
+                }
+
+                Button(
+                    onClick = {
+                        selectedSolve = null
+                        onOpenSolveReplay(latestSolve)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sheet_replay_solve_button"),
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Replay Solve in 3D & Alternatives")
                 }
 
                 if (splits.size > 1) {

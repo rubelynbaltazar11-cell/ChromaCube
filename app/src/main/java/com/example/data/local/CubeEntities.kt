@@ -36,6 +36,7 @@ data class CubeSolveEntity(
     val penalty: String = "NONE",
     val scramble: String = "",
     val splitsCsv: String = "",
+    val moveLog: String = "",
     val note: String = "",
     val createdAtMs: Long = System.currentTimeMillis(),
     val updatedAtMs: Long = System.currentTimeMillis(),
@@ -45,6 +46,24 @@ data class CubeSolveEntity(
             emptyList()
         } else {
             splitsCsv.split(",").mapNotNull { it.trim().toLongOrNull() }
+        }
+
+    val moveLogEntries: List<Pair<String, Long>>
+        get() = if (moveLog.isBlank()) {
+            emptyList()
+        } else {
+            moveLog.split(",").mapNotNull { raw ->
+                val clean = raw.trim()
+                if (clean.isEmpty()) return@mapNotNull null
+                val atIdx = clean.lastIndexOf('@')
+                if (atIdx > 0) {
+                    val move = clean.substring(0, atIdx).trim()
+                    val ts = clean.substring(atIdx + 1).trim().toLongOrNull() ?: 0L
+                    if (move.isNotEmpty()) move to ts else null
+                } else {
+                    clean to 0L
+                }
+            }
         }
 }
 

@@ -159,6 +159,19 @@ object CubeSimulator {
         return CubeNetState(size = n, faces = faces)
     }
 
+    fun simulateFrom(initial: CubeNetState, notation: String): CubeNetState {
+        val n = initial.size.coerceIn(2, 7)
+        val faces = CubeFace.entries.associateWith { face ->
+            val src = initial.faces.getValue(face)
+            Array(n) { r -> Array(n) { c -> src[r][c] } }
+        }
+        val tokens = expandNotation(notation)
+        for (token in tokens) {
+            applyToken(faces, n, token)
+        }
+        return CubeNetState(size = n, faces = faces)
+    }
+
     private fun applyToken(faces: Map<CubeFace, Array<Array<CubeFace>>>, n: Int, token: String) {
         val clean = token.trim()
         if (clean.isEmpty()) return

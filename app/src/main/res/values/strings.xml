@@ -3,6 +3,8 @@
     <string name="nav_timer">Timer</string>
     <string name="nav_solves">Solves</string>
     <string name="nav_stats">Stats</string>
+    <string name="nav_cases">Cases</string>
+    <string name="nav_academy">Academy</string>
     <string name="nav_lab">Lab</string>
     <string name="hold_to_start_hint">Hold anywhere to ready</string>
     <string name="release_to_start">Release to start</string>

@@ -85,6 +85,7 @@ class LocalCubeRepository(
         penalty: SolvePenalty,
         scramble: String,
         splitsMs: List<Long> = emptyList(),
+        moveLog: String = "",
         note: String = "",
     ): Result<String> = runCatching {
         val id = "solve_${UUID.randomUUID().toString().take(12)}"
@@ -98,6 +99,7 @@ class LocalCubeRepository(
                 penalty = penalty.name,
                 scramble = scramble,
                 splitsCsv = splitsMs.joinToString(","),
+                moveLog = moveLog,
                 note = note.trim(),
                 createdAtMs = now,
                 updatedAtMs = now,
@@ -113,6 +115,7 @@ class LocalCubeRepository(
         penalty: SolvePenalty,
         scramble: String,
         splitsMs: List<Long> = emptyList(),
+        moveLog: String = "",
         note: String = "",
     ): Result<String> = saveCompletedSolveTime(
         solveTimeMs = rawTimeMs,
@@ -121,6 +124,7 @@ class LocalCubeRepository(
         penalty = penalty,
         scramble = scramble,
         splitsMs = splitsMs,
+        moveLog = moveLog,
         note = note,
     )
 

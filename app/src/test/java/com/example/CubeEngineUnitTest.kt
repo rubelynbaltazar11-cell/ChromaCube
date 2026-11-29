@@ -408,5 +408,114 @@ class CubeEngineUnitTest {
         assertEquals(listOf("Cross", "F2L", "OLL", "PLL"), com.example.ui.components.phaseLabelsForCount(4))
         assertEquals(listOf("Cross", "F2L", "LL"), com.example.ui.components.shortPhaseLabelsForCount(3))
     }
+
+    @Test
+    fun `cube solvers solve 30 random scrambles across optimal, CFOP, color-neutral, and beginner`() {
+        repeat(30) { idx ->
+            val scramble = Wca3x3ScrambleService.generate3x3Scramble().notation
+            val scrambledNet = CubeSimulator.simulate(3, scramble)
+
+            val optimal = com.example.domain.CubeSolver.solveOptimal(scrambledNet).getOrThrow()
+            assertTrue(
+                "Optimal failed on #$idx: $scramble",
+                com.example.domain.SolveAnalyzer.isNetSolved(
+                    CubeSimulator.simulateFrom(scrambledNet, optimal.notation)
+                ),
+            )
+            assertTrue("Optimal move count unreasonable: ${optimal.htmMoves}", optimal.htmMoves <= 26)
+
+            val cfop = com.example.domain.CubeSolver.solveCfop(scrambledNet).getOrThrow()
+            assertTrue(
+                "CFOP failed on #$idx: $scramble -> ${cfop.notation}",
+                com.example.domain.SolveAnalyzer.isNetSolved(
+                    CubeSimulator.simulateFrom(scrambledNet, cfop.notation)
+                ),
+            )
+
+            val beginner = com.example.domain.CubeSolver.solveBeginner(scrambledNet).getOrThrow()
+            assertTrue(
+                "Beginner failed on #$idx: $scramble -> ${beginner.notation}",
+                com.example.domain.SolveAnalyzer.isNetSolved(
+                    CubeSimulator.simulateFrom(scrambledNet, beginner.notation)
+                ),
+            )
+
+            val cn = com.example.domain.CubeSolver.findBestColorNeutralCfop(scramble).getOrThrow()
+            assertTrue(
+                "CN-CFOP failed on #$idx: $scramble -> ${cn.notation}",
+                com.example.domain.SolveAnalyzer.isNetSolved(
+                    CubeSimulator.simulateFrom(scrambledNet, cn.notation)
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `solve analyzer computes moves, rotations, TPS, alternatives, and ghost split deltas`() {
+        val scramble = "R U2 F' L D2 B' U R2 F L2 B' D2 R' U2 L F2"
+        val pbSolve = com.example.data.local.CubeSolveEntity(
+            id = "pb_1",
+            sessionId = "s1",
+            puzzleType = PuzzleType.CUBE_3X3.name,
+            rawTimeMs = 10_000L,
+            penalty = SolvePenalty.NONE.name,
+            scramble = scramble,
+            splitsCsv = "1500,5000,1500,2000", // Cum: 1500, 6500, 8000, 10000
+            moveLog = "R@500,U@1200,F@1500,R'@3000,U@5500,R@8500",
+            note = "",
+            createdAtMs = 1_700_000_000_000L,
+        )
+
+        val analysis = com.example.domain.SolveAnalyzer.analyzeSolve(pbSolve)
+        assertTrue(analysis.htmCount > 0)
+        assertTrue(analysis.qtmCount >= analysis.htmCount)
+        assertTrue(analysis.tps > 0.0)
+        assertTrue(analysis.alternatives.size >= 2)
+        assertTrue(analysis.solvesScrambleCleanly)
+
+        val customAnalysis = com.example.domain.SolveAnalyzer.analyzeSolve(
+            solve = pbSolve,
+            customMovesText = "x y R U R' U'",
+        )
+        assertEquals(4, customAnalysis.htmCount)
+        assertEquals(2, customAnalysis.rotationCount)
+        assertEquals(0.4, customAnalysis.tps, 0.01)
+
+        val labels = listOf("Cross", "F2L", "OLL", "PLL")
+        // User completes Cross in 1080ms vs PB 1500ms -> -0.42s ahead
+        val aheadGhost = com.example.domain.SolveAnalyzer.computeGhostRace(
+            pbSolve = pbSolve,
+            elapsedMs = 1_200L,
+            currentSplitsMs = listOf(1_080L),
+            phaseLabels = labels,
+            liveBleMoveCount = 3,
+        )!!
+        assertTrue(aheadGhost.isAhead)
+        assertEquals(-420L, aheadGhost.deltaMs)
+        assertEquals("-0.42s ahead", aheadGhost.deltaText)
+
+        // User completes Cross in 1810ms vs PB 1500ms -> +0.31s behind
+        val behindGhost = com.example.domain.SolveAnalyzer.computeGhostRace(
+            pbSolve = pbSolve,
+            elapsedMs = 2_000L,
+            currentSplitsMs = listOf(1_810L),
+            phaseLabels = labels,
+            liveBleMoveCount = 4,
+        )!!
+        assertFalse(behindGhost.isAhead)
+        assertEquals(310L, behindGhost.deltaMs)
+        assertEquals("+0.31s behind", behindGhost.deltaText)
+    }
+
+    @Test
+    fun `cube color classifier accurately identifies all 6 standard cube colors`() {
+        assertEquals(CubeFace.U, com.example.ui.scanner.CubeColorClassifier.classifyRgb(242, 244, 240))
+        assertEquals(CubeFace.D, com.example.ui.scanner.CubeColorClassifier.classifyRgb(240, 220, 30))
+        assertEquals(CubeFace.F, com.example.ui.scanner.CubeColorClassifier.classifyRgb(25, 195, 70))
+        assertEquals(CubeFace.B, com.example.ui.scanner.CubeColorClassifier.classifyRgb(28, 90, 235))
+        assertEquals(CubeFace.L, com.example.ui.scanner.CubeColorClassifier.classifyRgb(245, 120, 25))
+        assertEquals(CubeFace.R, com.example.ui.scanner.CubeColorClassifier.classifyRgb(220, 30, 38))
+    }
 }
+
 

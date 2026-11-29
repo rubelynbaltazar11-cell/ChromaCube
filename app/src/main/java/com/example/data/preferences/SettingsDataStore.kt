@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.ui.theme.RgbPreset
 import com.example.ui.theme.RgbScope
@@ -63,6 +64,7 @@ data class TimerSettings(
     val hideTimeWhileRunning: Boolean = false,
     val bluetoothEnabled: Boolean = false,
     val bluetoothAutoTimer: Boolean = true,
+    val completedAcademySteps: Set<String> = emptySet(),
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -91,6 +93,7 @@ class SettingsDataStore(private val context: Context) {
         val HIDE_TIME_WHILE_RUNNING = booleanPreferencesKey("hide_time_while_running")
         val BLUETOOTH_ENABLED = booleanPreferencesKey("bluetooth_enabled")
         val BLUETOOTH_AUTO_TIMER = booleanPreferencesKey("bluetooth_auto_timer")
+        val COMPLETED_ACADEMY_STEPS = stringSetPreferencesKey("completed_academy_steps")
     }
 
     val settingsFlow: Flow<TimerSettings> = context.dataStore.data.map { prefs ->
@@ -137,6 +140,7 @@ class SettingsDataStore(private val context: Context) {
             hideTimeWhileRunning = prefs[Keys.HIDE_TIME_WHILE_RUNNING] ?: false,
             bluetoothEnabled = prefs[Keys.BLUETOOTH_ENABLED] ?: false,
             bluetoothAutoTimer = prefs[Keys.BLUETOOTH_AUTO_TIMER] ?: true,
+            completedAcademySteps = prefs[Keys.COMPLETED_ACADEMY_STEPS] ?: emptySet(),
         )
     }
 
@@ -254,5 +258,15 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun updateBluetoothAutoTimer(enabled: Boolean) {
         context.dataStore.edit { it[Keys.BLUETOOTH_AUTO_TIMER] = enabled }
+    }
+
+    suspend fun toggleAcademyStepCompleted(stepId: String) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.COMPLETED_ACADEMY_STEPS]?.toMutableSet() ?: mutableSetOf()
+            if (!current.add(stepId)) {
+                current.remove(stepId)
+            }
+            prefs[Keys.COMPLETED_ACADEMY_STEPS] = current
+        }
     }
 }

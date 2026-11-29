@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.RotateRight
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandLess
@@ -113,6 +114,7 @@ fun LabScreen(
     rgbPhase: Float,
     onSetAlgStatus: (String, AlgStatus) -> Unit,
     onRecordAlgPractice: (String, Long) -> Unit,
+    onOpenScanner: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var selectedTab by remember { mutableStateOf(LabTab.ALGORITHMS) }
@@ -131,13 +133,33 @@ fun LabScreen(
                 .fillMaxSize(),
         ) {
             Spacer(Modifier.height(10.dp))
-            RgbText(
-                text = "Cuber Lab",
-                preset = settings.rgbPreset,
-                phase = rgbPhase,
-                enabled = settings.rgbScope != RgbScope.TIMER_ONLY,
-                style = MaterialTheme.typography.headlineMedium,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RgbText(
+                    text = "Cuber Lab",
+                    preset = settings.rgbPreset,
+                    phase = rgbPhase,
+                    enabled = settings.rgbScope != RgbScope.TIMER_ONLY,
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+                OutlinedButton(
+                    onClick = onOpenScanner,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.testTag("lab_open_scanner_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CameraAlt,
+                        contentDescription = null,
+                        tint = NeonCyan,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Scan & Solve 3D")
+                }
+            }
             Spacer(Modifier.height(8.dp))
 
             ScrollableTabRow(

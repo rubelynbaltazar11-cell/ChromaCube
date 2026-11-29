@@ -65,7 +65,7 @@ data class BleCubeUiState(
 
 class BleCubeManager(
     private val context: Context,
-    private val onSmartCubeActivity: () -> Unit = {},
+    private val onSmartCubeActivity: (decodedMove: String?) -> Unit = {},
 ) {
     companion object {
         private const val SCAN_TIMEOUT_MS = 12_000L
@@ -556,10 +556,14 @@ class BleCubeManager(
             handleBatteryIfPresent(characteristic, bytes)
             return
         }
+        val decodedMove = tryDecodeSmartCubeMove(bytes)
         val hexPreview = bytes.take(10).joinToString(" ") { b ->
             "%02X".format(b.toInt() and 0xFF)
         }
-        val summary = "${characteristic.uuid.toString().take(4)}: $hexPreview"
+        val summary = buildString {
+            if (decodedMove != null) append("[$decodedMove] ")
+            append("${characteristic.uuid.toString().take(4)}: $hexPreview")
+        }
         scope.launch {
             _state.update { current ->
                 current.copy(
@@ -568,7 +572,42 @@ class BleCubeManager(
                     packetLog = (listOf(summary) + current.packetLog).take(8),
                 )
             }
-            onSmartCubeActivity()
+            onSmartCubeActivity(decodedMove)
         }
+    }
+
+    private fun tryDecodeSmartCubeMove(bytes: ByteArray): String? {
+        // GoCube / Rubik's Connected unencrypted move packet: [0x2A, len, 0x01, moveByte, ..., 0x0D, 0x0A]
+        if (bytes.size >= 6 && (bytes[0].toInt() and 0xFF) == 0x2A && (bytes[2].toInt() and 0xFF) == 0x01) {
+            val code = bytes[3].toInt() and 0xFF
+            val faces = arrayOf("B", "F", "U", "D", "R", "L")
+            val faceIdx = code / 2
+            if (faceIdx in faces.indices) {
+                val cw = (code % 2) == 0
+                return if (cw) faces[faceIdx] else "${faces[faceIdx]}'"
+            }
+        }
+        // Giiker i3/i3s 20-byte state packet: byte 16 contains most recent move (high nibble = face 1..6, low nibble = dir)
+        if (bytes.size == 20 && (bytes[18].toInt() and 0xFF) == 0xA7) {
+            val moveByte = bytes[16].toInt() and 0xFF
+            val faceIdx = (moveByte ushr 4) and 0x0F
+            val dir = moveByte and 0x0F
+            val face = when (faceIdx) {
+                1 -> "B"
+                2 -> "D"
+                3 -> "L"
+                4 -> "U"
+                5 -> "R"
+                6 -> "F"
+                else -> null
+            } ?: return null
+            return when (dir) {
+                1 -> face
+                3 -> "$face'"
+                2, 9 -> "${face}2"
+                else -> face
+            }
+        }
+        return null
     }
 }

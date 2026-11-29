@@ -9,7 +9,9 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.speech.tts.TextToSpeech
 import android.util.Log
+import java.util.Locale
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.bluetooth.BleCubeManager
@@ -57,6 +59,25 @@ class FeedbackController(val app: Application) {
         null
     }
     private val sfxEngine = SoundEffectsEngine().apply { preload() }
+    @Volatile
+    private var ttsReady = false
+    private val tts: TextToSpeech? = try {
+        var engine: TextToSpeech? = null
+        engine = TextToSpeech(app.applicationContext) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                try {
+                    engine?.language = Locale.US
+                    engine?.setSpeechRate(1.12f)
+                    ttsReady = true
+                } catch (_: Throwable) {
+                    ttsReady = false
+                }
+            }
+        }
+        engine
+    } catch (_: Throwable) {
+        null
+    }
 
     fun vibrateTick(durationMs: Long, enabled: Boolean) {
         if (!enabled) return
@@ -88,6 +109,22 @@ class FeedbackController(val app: Application) {
         }
     }
 
+    fun speakInspectionAlert(spokenText: String, fallbackToneType: Int) {
+        val spoke = try {
+            if (ttsReady && tts != null) {
+                val res = tts.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, "inspect_${spokenText.hashCode()}")
+                res == TextToSpeech.SUCCESS
+            } else {
+                false
+            }
+        } catch (_: Throwable) {
+            false
+        }
+        if (!spoke) {
+            playAlertTone(fallbackToneType)
+        }
+    }
+
     fun playTimerStartSwordDraw(enabled: Boolean) {
         if (!enabled) return
         sfxEngine.playSwordDraw()
@@ -101,6 +138,11 @@ class FeedbackController(val app: Application) {
     fun release() {
         try {
             toneGenerator?.release()
+        } catch (_: Throwable) {
+        }
+        try {
+            tts?.stop()
+            tts?.shutdown()
         } catch (_: Throwable) {
         }
         sfxEngine.release()
@@ -120,6 +162,7 @@ data class TimerUiState(
     val phase: TimerPhase = TimerPhase.IDLE,
     val displayTimeMs: Long = 0L,
     val holdProgress: Float = 0f,
+    val isPressingForInspection: Boolean = false,
     val inspectionRemainingMs: Long = 15_000L,
     val pendingInspectionPenalty: SolvePenalty = SolvePenalty.NONE,
     val currentScramble: String = "",
@@ -127,6 +170,7 @@ data class TimerUiState(
     val lastSolvePenalty: SolvePenalty = SolvePenalty.NONE,
     val currentSplitsMs: List<Long> = emptyList(),
     val lastSolveSplitsMs: List<Long> = emptyList(),
+    val liveBleMoveCount: Int = 0,
     val pbBanner: String? = null,
 )
 
@@ -212,6 +256,22 @@ class MainViewModel(
             initialValue = StatsCalculator.calculate(emptyList()),
         )
 
+    val pbSolve: StateFlow<CubeSolveEntity?> = solves
+        .map { list ->
+            list.mapNotNull { solve ->
+                val eff = StatsCalculator.effectiveTimeMs(
+                    solve.rawTimeMs,
+                    SolvePenalty.fromName(solve.penalty),
+                )
+                if (eff != null) eff to solve else null
+            }.minByOrNull { it.first }?.second
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = null,
+        )
+
     val algProgress: StateFlow<Map<String, AlgProgressEntity>> = repository.observeAlgProgress()
         .map { list -> list.associateBy { it.id } }
         .catch { error ->
@@ -227,7 +287,7 @@ class MainViewModel(
 
     private val bleManager = BleCubeManager(
         context = feedback.app.applicationContext,
-        onSmartCubeActivity = { onBluetoothCubeActivity() },
+        onSmartCubeActivity = { decodedMove -> onBluetoothCubeActivity(decodedMove) },
     )
     val bleState: StateFlow<BleCubeUiState> = bleManager.state
 
@@ -249,6 +309,7 @@ class MainViewModel(
     private var isInspectingForSolve: Boolean = false
     private var alerted8s = false
     private var alerted12s = false
+    private val liveMoveLog = mutableListOf<String>()
 
     init {
         viewModelScope.launch {
@@ -308,40 +369,69 @@ class MainViewModel(
                     stopRunningSolve(nowNanos, nextSplits)
                 }
             }
-            TimerPhase.IDLE, TimerPhase.STOPPED, TimerPhase.INSPECTION -> {
-                if (state.phase == TimerPhase.INSPECTION) {
-                    isInspectingForSolve = true
-                }
-                val delayMs = prefs.holdDelayMs
-                if (delayMs <= 0L) {
+            TimerPhase.IDLE, TimerPhase.STOPPED -> {
+                if (prefs.inspectionEnabled) {
+                    // Cubic Timer style: tapping/releasing starts inspection immediately without red->green hold
+                    isInspectingForSolve = false
                     _timerState.update {
-                        it.copy(phase = TimerPhase.READY, holdProgress = 1f, pbBanner = null)
+                        it.copy(
+                            isPressingForInspection = true,
+                            holdProgress = 0f,
+                            pbBanner = null,
+                        )
                     }
-                    feedback.vibrateTick(28L, prefs.hapticsEnabled)
                 } else {
-                    _timerState.update {
-                        it.copy(phase = TimerPhase.HOLDING, holdProgress = 0f, pbBanner = null)
-                    }
-                    holdJob?.cancel()
-                    holdJob = viewModelScope.launch {
-                        val begin = SystemClock.elapsedRealtime()
-                        while (true) {
-                            val elapsed = SystemClock.elapsedRealtime() - begin
-                            val frac = (elapsed.toFloat() / delayMs.toFloat()).coerceIn(0f, 1f)
-                            if (frac >= 1f) {
-                                _timerState.update {
-                                    it.copy(phase = TimerPhase.READY, holdProgress = 1f)
-                                }
-                                feedback.vibrateTick(30L, prefs.hapticsEnabled)
-                                break
-                            }
-                            _timerState.update { it.copy(holdProgress = frac) }
-                            delay(16L)
-                        }
-                    }
+                    isInspectingForSolve = false
+                    beginHoldToReady(prefs)
                 }
             }
+            TimerPhase.INSPECTION -> {
+                // Cubic Timer style: holding during inspection turns RED -> GREEN, then release starts solve
+                isInspectingForSolve = true
+                beginHoldToReady(prefs)
+            }
             TimerPhase.HOLDING, TimerPhase.READY -> Unit
+        }
+    }
+
+    private fun beginHoldToReady(prefs: TimerSettings) {
+        val delayMs = prefs.holdDelayMs
+        if (delayMs <= 0L) {
+            _timerState.update {
+                it.copy(
+                    phase = TimerPhase.READY,
+                    holdProgress = 1f,
+                    isPressingForInspection = false,
+                    pbBanner = null,
+                )
+            }
+            feedback.vibrateTick(28L, prefs.hapticsEnabled)
+        } else {
+            _timerState.update {
+                it.copy(
+                    phase = TimerPhase.HOLDING,
+                    holdProgress = 0f,
+                    isPressingForInspection = false,
+                    pbBanner = null,
+                )
+            }
+            holdJob?.cancel()
+            holdJob = viewModelScope.launch {
+                val begin = SystemClock.elapsedRealtime()
+                while (true) {
+                    val elapsed = SystemClock.elapsedRealtime() - begin
+                    val frac = (elapsed.toFloat() / delayMs.toFloat()).coerceIn(0f, 1f)
+                    if (frac >= 1f) {
+                        _timerState.update {
+                            it.copy(phase = TimerPhase.READY, holdProgress = 1f)
+                        }
+                        feedback.vibrateTick(30L, prefs.hapticsEnabled)
+                        break
+                    }
+                    _timerState.update { it.copy(holdProgress = frac) }
+                    delay(16L)
+                }
+            }
         }
     }
 
@@ -349,22 +439,37 @@ class MainViewModel(
         val state = _timerState.value
         val prefs = settings.value
 
+        if (state.isPressingForInspection && (state.phase == TimerPhase.IDLE || state.phase == TimerPhase.STOPPED)) {
+            _timerState.update { it.copy(isPressingForInspection = false) }
+            if (prefs.inspectionEnabled) {
+                startInspection()
+            }
+            return
+        }
+
         when (state.phase) {
             TimerPhase.HOLDING -> {
                 holdJob?.cancel()
-                if (prefs.inspectionEnabled && !isInspectingForSolve) {
-                    startInspection()
-                } else {
-                    val returnPhase = if (isInspectingForSolve) TimerPhase.INSPECTION else TimerPhase.IDLE
-                    _timerState.update { it.copy(phase = returnPhase, holdProgress = 0f) }
-                }
+                val returnPhase = if (isInspectingForSolve) TimerPhase.INSPECTION else TimerPhase.IDLE
+                _timerState.update { it.copy(phase = returnPhase, holdProgress = 0f) }
             }
             TimerPhase.READY -> {
-                if (prefs.inspectionEnabled && !isInspectingForSolve) {
-                    startInspection()
-                } else {
-                    startRunningSolve()
-                }
+                startRunningSolve()
+            }
+            else -> Unit
+        }
+    }
+
+    fun onPadTouchCancel() {
+        val state = _timerState.value
+        if (state.isPressingForInspection) {
+            _timerState.update { it.copy(isPressingForInspection = false) }
+        }
+        when (state.phase) {
+            TimerPhase.HOLDING, TimerPhase.READY -> {
+                holdJob?.cancel()
+                val returnPhase = if (isInspectingForSolve) TimerPhase.INSPECTION else TimerPhase.IDLE
+                _timerState.update { it.copy(phase = returnPhase, holdProgress = 0f) }
             }
             else -> Unit
         }
@@ -375,13 +480,16 @@ class MainViewModel(
         inspectionJob?.cancel()
         timerLoopJob?.cancel()
         isInspectingForSolve = false
+        liveMoveLog.clear()
         _timerState.update {
             it.copy(
                 phase = TimerPhase.IDLE,
                 holdProgress = 0f,
+                isPressingForInspection = false,
                 inspectionRemainingMs = 15_000L,
                 pendingInspectionPenalty = SolvePenalty.NONE,
                 currentSplitsMs = emptyList(),
+                liveBleMoveCount = 0,
             )
         }
     }
@@ -409,14 +517,14 @@ class MainViewModel(
                 if (!alerted8s && elapsedMs >= 8_000L) {
                     alerted8s = true
                     if (prefs.inspectionAlertsEnabled) {
-                        feedback.playAlertTone(ToneGenerator.TONE_PROP_BEEP)
+                        feedback.speakInspectionAlert("Eight seconds", ToneGenerator.TONE_PROP_BEEP)
                         feedback.vibrateTick(40L, prefs.hapticsEnabled)
                     }
                 }
                 if (!alerted12s && elapsedMs >= 12_000L) {
                     alerted12s = true
                     if (prefs.inspectionAlertsEnabled) {
-                        feedback.playAlertTone(ToneGenerator.TONE_PROP_BEEP2)
+                        feedback.speakInspectionAlert("Twelve seconds", ToneGenerator.TONE_PROP_BEEP2)
                         feedback.vibrateTick(70L, prefs.hapticsEnabled)
                     }
                 }
@@ -471,7 +579,9 @@ class MainViewModel(
 
     private fun startRunningSolve() {
         inspectionJob?.cancel()
+        holdJob?.cancel()
         isInspectingForSolve = false
+        liveMoveLog.clear()
         val now = SystemClock.elapsedRealtimeNanos()
         startNanos = now
         lastSplitNanos = now
@@ -481,7 +591,9 @@ class MainViewModel(
                 phase = TimerPhase.RUNNING,
                 displayTimeMs = 0L,
                 holdProgress = 0f,
+                isPressingForInspection = false,
                 currentSplitsMs = emptyList(),
+                liveBleMoveCount = 0,
             )
         }
         timerLoopJob?.cancel()
@@ -503,6 +615,8 @@ class MainViewModel(
         val puzzle = activePuzzleType.value
         val scramble = _timerState.value.currentScramble
         val savedSplits = if (splits.size > 1) splits else emptyList()
+        val recordedMoveLog = liveMoveLog.joinToString(",")
+        liveMoveLog.clear()
 
         feedback.vibrateTick(35L, settings.value.hapticsEnabled)
 
@@ -516,6 +630,7 @@ class MainViewModel(
                 lastSolvePenalty = penalty,
                 lastSolveSplitsMs = savedSplits,
                 currentSplitsMs = emptyList(),
+                liveBleMoveCount = 0,
                 pendingInspectionPenalty = SolvePenalty.NONE,
             )
         }
@@ -529,6 +644,7 @@ class MainViewModel(
                 penalty = penalty,
                 scramble = scramble,
                 splitsMs = savedSplits,
+                moveLog = recordedMoveLog,
             ).onSuccess { id ->
                 _timerState.update { it.copy(lastSolveId = id) }
 
@@ -880,6 +996,10 @@ class MainViewModel(
         viewModelScope.launch { repository.settingsStore.updateBluetoothAutoTimer(enabled) }
     }
 
+    fun toggleAcademyStepCompleted(stepId: String) {
+        viewModelScope.launch { repository.settingsStore.toggleAcademyStepCompleted(stepId) }
+    }
+
     fun refreshBluetoothState() {
         bleManager.refreshEnvironmentState()
     }
@@ -904,12 +1024,20 @@ class MainViewModel(
         bleManager.resetTurnCounter()
     }
 
-    private fun onBluetoothCubeActivity() {
+    private fun onBluetoothCubeActivity(decodedMove: String?) {
         val prefs = settings.value
-        if (!prefs.bluetoothEnabled || !prefs.bluetoothAutoTimer) return
+        if (!prefs.bluetoothEnabled) return
         val phase = _timerState.value.phase
-        if (phase == TimerPhase.IDLE || phase == TimerPhase.INSPECTION) {
+        if (prefs.bluetoothAutoTimer && (phase == TimerPhase.IDLE || phase == TimerPhase.STOPPED || phase == TimerPhase.INSPECTION)) {
             startRunningSolve()
+            val moveToken = decodedMove?.takeIf { it.isNotBlank() } ?: "TURN"
+            liveMoveLog.add("$moveToken@0")
+            _timerState.update { it.copy(liveBleMoveCount = liveMoveLog.size) }
+        } else if (phase == TimerPhase.RUNNING) {
+            val elapsedMs = ((SystemClock.elapsedRealtimeNanos() - startNanos) / 1_000_000L).coerceAtLeast(0L)
+            val moveToken = decodedMove?.takeIf { it.isNotBlank() } ?: "TURN"
+            liveMoveLog.add("$moveToken@$elapsedMs")
+            _timerState.update { it.copy(liveBleMoveCount = liveMoveLog.size) }
         }
     }
 

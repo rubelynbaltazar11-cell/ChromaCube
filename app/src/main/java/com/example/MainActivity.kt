@@ -63,6 +63,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.local.CubeDatabase
+import com.example.data.local.CubeSolveEntity
 import com.example.data.local.LocalCubeRepository
 import com.example.data.preferences.OrientationMode
 import com.example.data.preferences.SettingsDataStore
@@ -77,8 +78,10 @@ import com.example.ui.components.LiveRgbBackdrop
 import com.example.ui.components.RgbText
 import com.example.ui.components.rememberRgbPhase
 import com.example.ui.lab.LabScreen
+import com.example.ui.scanner.CameraCubeScannerSheet
 import com.example.ui.settings.SettingsSheet
 import com.example.ui.solves.CsTimerTransferDialog
+import com.example.ui.solves.SolveReplayDialog
 import com.example.ui.solves.SolvesScreen
 import com.example.ui.stats.StatsScreen
 import com.example.ui.theme.ChromaCubeTheme
@@ -186,6 +189,7 @@ private fun ChromaCubeApp(
     val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
     val activePuzzle by viewModel.activePuzzleType.collectAsStateWithLifecycle()
     val solves by viewModel.solves.collectAsStateWithLifecycle()
+    val pbSolve by viewModel.pbSolve.collectAsStateWithLifecycle()
     val stats by viewModel.sessionStats.collectAsStateWithLifecycle()
     val algProgress by viewModel.algProgress.collectAsStateWithLifecycle()
     val bleState by viewModel.bleState.collectAsStateWithLifecycle()
@@ -206,6 +210,8 @@ private fun ChromaCubeApp(
     var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
     var showBluetoothSheet by rememberSaveable { mutableStateOf(false) }
     var showCsTimerDialog by rememberSaveable { mutableStateOf(false) }
+    var showScannerSheet by rememberSaveable { mutableStateOf(false) }
+    var replaySolve by remember { mutableStateOf<CubeSolveEntity?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -335,11 +341,13 @@ private fun ChromaCubeApp(
                             activeSession = activeSession,
                             sessions = sessions,
                             solves = solves,
+                            pbSolve = pbSolve,
                             activePuzzle = activePuzzle,
                             stats = stats,
                             rgbPhase = rgbPhase,
                             onPadPressDown = viewModel::onPadPressDown,
                             onPadRelease = viewModel::onPadRelease,
+                            onPadTouchCancel = viewModel::onPadTouchCancel,
                             onCancelInspection = viewModel::cancelInspectionOrReset,
                             onNewScramble = { viewModel.generateNewScramble() },
                             onCustomScramble = viewModel::setCustomScramble,
@@ -351,6 +359,7 @@ private fun ChromaCubeApp(
                                 }
                             },
                             onCycleRgb = viewModel::cycleRgbPreset,
+                            onOpenScanner = { showScannerSheet = true },
                             onOpenBluetooth = { showBluetoothSheet = true },
                             onToggleLiveWallpaper = viewModel::cycleWallpaperMode,
                             onOpenSettings = { showSettingsSheet = true },
@@ -360,6 +369,7 @@ private fun ChromaCubeApp(
                             onSelectMultiPhase = viewModel::setMultiPhaseCount,
                             onUpdateSolvePenalty = viewModel::updateSolvePenalty,
                             onDeleteSolveById = viewModel::deleteSolve,
+                            onOpenSolveReplay = { solve -> replaySolve = solve },
                             onOpenHistoryTab = { currentDestination = AppDestination.SOLVES },
                             onShowMessage = { msg ->
                                 scope.launch { snackbarHostState.showSnackbar(msg) }
@@ -375,6 +385,7 @@ private fun ChromaCubeApp(
                             onUpdateNote = viewModel::updateSolveNote,
                             onDeleteSolve = viewModel::deleteSolve,
                             onAddManualSolve = viewModel::addManualSolve,
+                            onOpenSolveReplay = { solve -> replaySolve = solve },
                             onBuildCsTimerExport = viewModel::exportCsTimerJson,
                             onImportCsTimer = viewModel::importCsTimerText,
                             onShowMessage = { msg ->
@@ -394,6 +405,7 @@ private fun ChromaCubeApp(
                             rgbPhase = rgbPhase,
                             onSetAlgStatus = viewModel::setAlgStatus,
                             onRecordAlgPractice = viewModel::recordAlgPractice,
+                            onOpenScanner = { showScannerSheet = true },
                         )
                     }
                 }
@@ -490,6 +502,23 @@ private fun ChromaCubeApp(
             onShowMessage = { msg ->
                 scope.launch { snackbarHostState.showSnackbar(msg) }
             },
+        )
+    }
+
+    if (showScannerSheet) {
+        CameraCubeScannerSheet(
+            settings = settings,
+            rgbPhase = rgbPhase,
+            onDismiss = { showScannerSheet = false },
+        )
+    }
+
+    replaySolve?.let { targetSolve ->
+        SolveReplayDialog(
+            solve = targetSolve,
+            settings = settings,
+            rgbPhase = rgbPhase,
+            onDismiss = { replaySolve = null },
         )
     }
 }

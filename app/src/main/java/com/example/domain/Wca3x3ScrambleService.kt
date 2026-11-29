@@ -80,7 +80,7 @@ object Wca3x3ScrambleService {
         }
 
         val notation = moves.joinToString(" ") { it.notation }
-        val grouped = moves.chunked(5).joinToString("  •  ") { chunk ->
+        val grouped = moves.chunked(5).joinToString("  ") { chunk ->
             chunk.joinToString(" ") { it.notation }
         }
         return WcaScramble(
@@ -94,7 +94,7 @@ object Wca3x3ScrambleService {
     fun formatGrouped(notation: String): String {
         val tokens = notation.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
         if (tokens.size <= 6) return tokens.joinToString(" ")
-        return tokens.chunked(5).joinToString("  •  ") { it.joinToString(" ") }
+        return tokens.chunked(5).joinToString("  ") { it.joinToString(" ") }
     }
 
     fun isValidWca3x3Scramble(notation: String): Boolean {
