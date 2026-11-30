@@ -21,7 +21,7 @@ object CubeColorClassifier {
         val sat = if (maxC <= 0.001f) 0f else delta / maxC
 
         // Low saturation or high-brightness neutral -> White
-        if (sat < 0.24f || (sat < 0.34f && minC > 0.58f)) {
+        if (sat < 0.26f || (sat < 0.36f && minC > 0.56f)) {
             return CubeFace.U
         }
 
@@ -34,10 +34,10 @@ object CubeColorClassifier {
         if (hue < 0f) hue += 360f
 
         return when {
-            hue < 14f || hue >= 332f -> CubeFace.R // Red
-            hue < 41f -> CubeFace.L                // Orange
-            hue < 76f -> CubeFace.D                // Yellow
-            hue < 168f -> CubeFace.F               // Green
+            hue < 16f || hue >= 330f -> CubeFace.R // Red
+            hue < 43f -> CubeFace.L                // Orange
+            hue < 78f -> CubeFace.D                // Yellow
+            hue < 170f -> CubeFace.F               // Green
             hue < 270f -> CubeFace.B               // Blue
             else -> CubeFace.R                     // Deep crimson/magenta -> Red
         }

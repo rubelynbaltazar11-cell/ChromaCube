@@ -87,6 +87,7 @@ import com.example.domain.ScrambleGenerator
 import com.example.domain.SolveMethod
 import com.example.domain.SolvePlan
 import com.example.ui.components.Cube3DPlayerCard
+import com.example.ui.components.Interactive3DCubeCanvas
 import com.example.ui.components.RgbText
 import com.example.ui.components.rgbBorder
 import com.example.ui.theme.CubeBlue
@@ -148,6 +149,9 @@ fun CameraCubeScannerSheet(
     var activeFaceIndex by remember { mutableIntStateOf(0) }
     val activeFace = SCAN_FACE_ORDER[activeFaceIndex]
     var torchEnabled by remember { mutableStateOf(false) }
+    var showLive3dPreview by remember { mutableStateOf(false) }
+    var previewYaw by remember { mutableStateOf(-32f) }
+    var previewPitch by remember { mutableStateOf(24f) }
 
     val scannedFaces = remember {
         mutableStateMapOf<CubeFace, Array<Array<CubeFace>>>().apply {
@@ -494,45 +498,92 @@ fun CameraCubeScannerSheet(
                             }
                         }
 
-                        // Editable 3x3 Sticker Grid for the active face
+                        // Editable 3x3 Sticker Grid OR Live 3D Cube Preview
                         Column(
                             modifier = Modifier.weight(0.9f),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = "${activeFace.name} Face (Tap to edit)",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            val activeGrid = scannedFaces.getValue(activeFace)
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                for (r in 0..2) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        for (c in 0..2) {
-                                            val sticker = activeGrid[r][c]
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(44.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(scannerFaceColor(sticker))
-                                                    .border(
-                                                        1.5.dp,
-                                                        Color.Black.copy(alpha = 0.55f),
-                                                        RoundedCornerShape(8.dp),
-                                                    )
-                                                    .clickable {
-                                                        val next = CubeFace.entries[(sticker.ordinal + 1) % CubeFace.entries.size]
-                                                        val copy = Array(3) { rr -> Array(3) { cc -> activeGrid[rr][cc] } }
-                                                        copy[r][c] = next
-                                                        scannedFaces[activeFace] = copy
-                                                        confirmedFaces[activeFace] = true
-                                                    },
-                                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (showLive3dPreview) "3D Cube (Drag)" else "${activeFace.name} Stickers",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                FilterChip(
+                                    selected = showLive3dPreview,
+                                    onClick = { showLive3dPreview = !showLive3dPreview },
+                                    label = { Text(if (showLive3dPreview) "2D Edit" else "3D View") },
+                                )
+                            }
+
+                            if (showLive3dPreview) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(144.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0xFF0A0E16))
+                                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp)),
+                                ) {
+                                    Interactive3DCubeCanvas(
+                                        netState = currentNetState(),
+                                        yawDeg = previewYaw,
+                                        pitchDeg = previewPitch,
+                                        onOrbitDrag = { dx, dy ->
+                                            previewYaw = (previewYaw + dx * 0.45f) % 360f
+                                            previewPitch = (previewPitch + dy * 0.35f).coerceIn(-75f, 75f)
+                                        },
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            } else {
+                                val activeGrid = scannedFaces.getValue(activeFace)
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    for (r in 0..2) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            for (c in 0..2) {
+                                                val sticker = activeGrid[r][c]
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(44.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(scannerFaceColor(sticker))
+                                                        .border(
+                                                            1.5.dp,
+                                                            Color.Black.copy(alpha = 0.55f),
+                                                            RoundedCornerShape(8.dp),
+                                                        )
+                                                        .clickable {
+                                                            val next = CubeFace.entries[(sticker.ordinal + 1) % CubeFace.entries.size]
+                                                            val copy = Array(3) { rr -> Array(3) { cc -> activeGrid[rr][cc] } }
+                                                            copy[r][c] = next
+                                                            scannedFaces[activeFace] = copy
+                                                            confirmedFaces[activeFace] = true
+                                                        },
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
+
+                            Text(
+                                text = when (activeFace) {
+                                    CubeFace.F -> "Green front, White on top"
+                                    CubeFace.R -> "Rotate y: Red front, White top"
+                                    CubeFace.B -> "Rotate y: Blue front, White top"
+                                    CubeFace.L -> "Rotate y: Orange front, White top"
+                                    CubeFace.U -> "From Green front: tilt top down (x')"
+                                    CubeFace.D -> "From Green front: tilt bottom up (x)"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NeonCyan,
+                                textAlign = TextAlign.Center,
+                            )
 
                             Button(
                                 onClick = {
@@ -562,6 +613,7 @@ fun CameraCubeScannerSheet(
                                         confirmedFaces[f] = true
                                     }
                                     solveError = null
+                                    showLive3dPreview = true
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()

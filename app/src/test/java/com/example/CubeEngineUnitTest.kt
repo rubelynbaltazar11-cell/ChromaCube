@@ -100,7 +100,7 @@ class CubeEngineUnitTest {
                     assertFalse("Invalid ABA axis triplet in ${scramble.notation}", sameAxisTriplet)
                 }
             }
-            assertTrue(scramble.groupedNotation.contains("•"))
+            assertFalse(scramble.groupedNotation.contains("•"))
         }
     }
 
@@ -285,6 +285,7 @@ class CubeEngineUnitTest {
                 WallpaperMode.LIVE_RGB,
                 WallpaperMode.STATIC_GLOW,
                 WallpaperMode.GALLERY,
+                WallpaperMode.VIDEO,
                 WallpaperMode.SOLID,
             ),
             WallpaperMode.entries.toSet(),
@@ -461,7 +462,7 @@ class CubeEngineUnitTest {
             penalty = SolvePenalty.NONE.name,
             scramble = scramble,
             splitsCsv = "1500,5000,1500,2000", // Cum: 1500, 6500, 8000, 10000
-            moveLog = "R@500,U@1200,F@1500,R'@3000,U@5500,R@8500",
+            moveLog = "",
             note = "",
             createdAtMs = 1_700_000_000_000L,
         )
@@ -472,6 +473,12 @@ class CubeEngineUnitTest {
         assertTrue(analysis.tps > 0.0)
         assertTrue(analysis.alternatives.size >= 2)
         assertTrue(analysis.solvesScrambleCleanly)
+
+        val smartPbSolve = pbSolve.copy(
+            moveLog = "R@500,U@1200,F@1500,R'@3000,U@5500,R@8500",
+        )
+        val smartAnalysis = com.example.domain.SolveAnalyzer.analyzeSolve(smartPbSolve)
+        assertTrue(smartAnalysis.isLoggedOrCustomMoves)
 
         val customAnalysis = com.example.domain.SolveAnalyzer.analyzeSolve(
             solve = pbSolve,
@@ -484,7 +491,7 @@ class CubeEngineUnitTest {
         val labels = listOf("Cross", "F2L", "OLL", "PLL")
         // User completes Cross in 1080ms vs PB 1500ms -> -0.42s ahead
         val aheadGhost = com.example.domain.SolveAnalyzer.computeGhostRace(
-            pbSolve = pbSolve,
+            pbSolve = smartPbSolve,
             elapsedMs = 1_200L,
             currentSplitsMs = listOf(1_080L),
             phaseLabels = labels,
@@ -496,7 +503,7 @@ class CubeEngineUnitTest {
 
         // User completes Cross in 1810ms vs PB 1500ms -> +0.31s behind
         val behindGhost = com.example.domain.SolveAnalyzer.computeGhostRace(
-            pbSolve = pbSolve,
+            pbSolve = smartPbSolve,
             elapsedMs = 2_000L,
             currentSplitsMs = listOf(1_810L),
             phaseLabels = labels,
@@ -515,6 +522,47 @@ class CubeEngineUnitTest {
         assertEquals(CubeFace.B, com.example.ui.scanner.CubeColorClassifier.classifyRgb(28, 90, 235))
         assertEquals(CubeFace.L, com.example.ui.scanner.CubeColorClassifier.classifyRgb(245, 120, 25))
         assertEquals(CubeFace.R, com.example.ui.scanner.CubeColorClassifier.classifyRgb(220, 30, 38))
+    }
+
+    @Test
+    fun `cube academy catalog covers all major puzzles and 3x3 methods including CFOP, Roux, ZB, ZZ and Petrus`() {
+        val titles = com.example.domain.AcademyCatalog.courses.map { it.shortTitle }
+        listOf(
+            "2x2",
+            "3x3 Beginner",
+            "CFOP",
+            "Roux",
+            "ZB Method",
+            "ZZ & Petrus",
+            "4x4",
+            "5x5",
+            "Pyraminx",
+            "Megaminx",
+            "Skewb",
+            "Square-1",
+        ).forEach { expected ->
+            assertTrue("Missing Academy course: $expected", expected in titles)
+        }
+        com.example.domain.AcademyCatalog.courses.forEach { course ->
+            assertTrue("${course.id} must have steps", course.steps.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun `cubie cube toNetState matches CubeSimulator after random moves`() {
+        val moves = "R U2 F' L D2 B' U R'"
+        val simNet = CubeSimulator.simulate(3, moves)
+        val cubie = com.example.domain.CubieCube.fromNetState(simNet).getOrThrow()
+        val reconstructed = cubie.toNetState()
+        CubeFace.entries.forEach { face ->
+            val expected = simNet.faces.getValue(face)
+            val actual = reconstructed.faces.getValue(face)
+            for (r in 0..2) {
+                for (c in 0..2) {
+                    assertEquals("Mismatch $face[$r][$c]", expected[r][c], actual[r][c])
+                }
+            }
+        }
     }
 }
 

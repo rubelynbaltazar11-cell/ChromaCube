@@ -124,6 +124,8 @@ private fun Lesson3DCubeDiagram(step: AcademyStep) {
     var isPlaying by remember(step.id) { mutableStateOf(false) }
     var activeMove by remember(step.id) { mutableStateOf<String?>(null) }
     var activeFrac by remember(step.id) { mutableFloatStateOf(0f) }
+    var yawDeg by remember(step.id) { mutableFloatStateOf(-34f) }
+    var pitchDeg by remember(step.id) { mutableFloatStateOf(25f) }
 
     LaunchedEffect(isPlaying, step.id) {
         if (!isPlaying) return@LaunchedEffect
@@ -162,14 +164,17 @@ private fun Lesson3DCubeDiagram(step: AcademyStep) {
             contentAlignment = Alignment.Center,
         ) {
             Interactive3DCubeCanvas(
-    netState = appliedNet,
-    activeMoveToken = activeMove,
-    activeMoveProgress = activeFrac,
-    yawDeg = -34f,
-    pitchDeg = 25f,
-    onOrbitDrag = { _, _ -> },
-    modifier = Modifier.fillMaxSize(),
-) 
+                netState = appliedNet,
+                activeMoveToken = activeMove,
+                activeMoveProgress = activeFrac,
+                yawDeg = yawDeg,
+                pitchDeg = pitchDeg,
+                onOrbitDrag = { dx, dy ->
+                    yawDeg = (yawDeg + dx * 0.45f) % 360f
+                    pitchDeg = (pitchDeg + dy * 0.35f).coerceIn(-75f, 75f)
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
             Surface(
                 shape = RoundedCornerShape(8.dp),
                 color = Color.Black.copy(alpha = 0.55f),

@@ -942,19 +942,12 @@ class MainViewModel(
 
     fun cycleWallpaperMode() {
         val current = settings.value
-        val modes = if (current.customWallpaperPath.isNotBlank()) {
-            listOf(
-                WallpaperMode.LIVE_RGB,
-                WallpaperMode.STATIC_GLOW,
-                WallpaperMode.GALLERY,
-                WallpaperMode.SOLID,
-            )
-        } else {
-            listOf(
-                WallpaperMode.LIVE_RGB,
-                WallpaperMode.STATIC_GLOW,
-                WallpaperMode.SOLID,
-            )
+        val modes = buildList {
+            add(WallpaperMode.LIVE_RGB)
+            add(WallpaperMode.STATIC_GLOW)
+            if (current.customWallpaperPath.isNotBlank()) add(WallpaperMode.GALLERY)
+            if (current.customVideoWallpaperPath.isNotBlank()) add(WallpaperMode.VIDEO)
+            add(WallpaperMode.SOLID)
         }
         val idx = modes.indexOf(current.wallpaperMode).let { if (it < 0) 0 else it }
         val next = modes[(idx + 1) % modes.size]
@@ -980,12 +973,35 @@ class MainViewModel(
         }
     }
 
+    fun importVideoWallpaper(uri: Uri) {
+        viewModelScope.launch {
+            GalleryWallpaperStorage.importVideoFromUri(feedback.app.applicationContext, uri)
+                .onSuccess { path ->
+                    repository.settingsStore.updateCustomVideoWallpaper(path, activate = true)
+                }
+                .onFailure { e ->
+                    _errorMessage.value = e.localizedMessage ?: "Failed to load video wallpaper from gallery"
+                }
+        }
+    }
+
+    fun clearVideoWallpaper() {
+        viewModelScope.launch {
+            GalleryWallpaperStorage.deleteSavedVideos(feedback.app.applicationContext)
+            repository.settingsStore.clearCustomVideoWallpaper()
+        }
+    }
+
     fun setGalleryWallpaperDim(dim: Float) {
         viewModelScope.launch { repository.settingsStore.updateGalleryWallpaperDim(dim) }
     }
 
     fun setOrientationMode(mode: OrientationMode) {
         viewModelScope.launch { repository.settingsStore.updateOrientationMode(mode) }
+    }
+
+    fun setHideTimeWhileRunning(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsStore.updateHideTimeWhileRunning(enabled) }
     }
 
     fun setBluetoothEnabled(enabled: Boolean) {

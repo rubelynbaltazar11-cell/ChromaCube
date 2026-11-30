@@ -27,10 +27,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -72,12 +74,14 @@ import com.example.data.preferences.WallpaperMode
 import com.example.ui.FeedbackController
 import com.example.ui.MainViewModel
 import com.example.ui.TimerPhase
+import com.example.ui.academy.AcademyScreen
 import com.example.ui.bluetooth.BluetoothSheet
+import com.example.ui.cases.CasesScreen
 import com.example.ui.components.GalleryWallpaperBackdrop
 import com.example.ui.components.LiveRgbBackdrop
 import com.example.ui.components.RgbText
+import com.example.ui.components.VideoWallpaperBackdrop
 import com.example.ui.components.rememberRgbPhase
-import com.example.ui.lab.LabScreen
 import com.example.ui.scanner.CameraCubeScannerSheet
 import com.example.ui.settings.SettingsSheet
 import com.example.ui.solves.CsTimerTransferDialog
@@ -102,7 +106,8 @@ private enum class AppDestination(
         Icons.AutoMirrored.Outlined.FormatListBulleted,
     ),
     STATS(R.string.nav_stats, Icons.Filled.BarChart, Icons.Outlined.BarChart),
-    LAB(R.string.nav_lab, Icons.Filled.Science, Icons.Outlined.Science),
+    CASES(R.string.nav_cases, Icons.Filled.GridView, Icons.Outlined.GridView),
+    ACADEMY(R.string.nav_academy, Icons.Filled.School, Icons.Outlined.School),
 }
 
 class MainActivity : ComponentActivity() {
@@ -239,17 +244,25 @@ private fun ChromaCubeApp(
     ) {
         val hasGalleryPhoto = settings.wallpaperMode == WallpaperMode.GALLERY &&
             settings.customWallpaperPath.isNotBlank()
+        val hasGalleryVideo = settings.wallpaperMode == WallpaperMode.VIDEO &&
+            settings.customVideoWallpaperPath.isNotBlank()
         val hasBackdrop = settings.wallpaperMode != WallpaperMode.SOLID
-        if (hasGalleryPhoto) {
-            GalleryWallpaperBackdrop(
+        when {
+            hasGalleryVideo -> VideoWallpaperBackdrop(
+                videoPath = settings.customVideoWallpaperPath,
+                dimAlpha = settings.galleryWallpaperDim,
+                darkMode = settings.darkMode,
+                preset = settings.rgbPreset,
+                phase = rgbPhase,
+            )
+            hasGalleryPhoto -> GalleryWallpaperBackdrop(
                 imagePath = settings.customWallpaperPath,
                 dimAlpha = settings.galleryWallpaperDim,
                 darkMode = settings.darkMode,
                 preset = settings.rgbPreset,
                 phase = rgbPhase,
             )
-        } else if (hasBackdrop) {
-            LiveRgbBackdrop(
+            hasBackdrop -> LiveRgbBackdrop(
                 preset = settings.rgbPreset,
                 phase = rgbPhase,
                 darkMode = settings.darkMode,
@@ -274,7 +287,11 @@ private fun ChromaCubeApp(
                         exit = fadeOut(),
                     ) {
                         NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surface,
+                            containerColor = if (hasBackdrop) {
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.56f)
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
                             windowInsets = WindowInsets.navigationBars,
                         ) {
                             AppDestination.entries.forEach { dest ->
@@ -312,7 +329,13 @@ private fun ChromaCubeApp(
                     .padding(innerPadding),
             ) {
                 if (useNavRail && !isZen) {
-                    NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+                    NavigationRail(
+                        containerColor = if (hasBackdrop) {
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.56f)
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                    ) {
                         AppDestination.entries.forEach { dest ->
                             val selected = currentDestination == dest
                             val label = stringResource(dest.titleRes)
@@ -399,12 +422,19 @@ private fun ChromaCubeApp(
                             sessionName = activeSession?.name ?: "Main 3x3",
                             rgbPhase = rgbPhase,
                         )
-                        AppDestination.LAB -> LabScreen(
+                        AppDestination.CASES -> CasesScreen(
                             settings = settings,
                             algProgress = algProgress,
                             rgbPhase = rgbPhase,
                             onSetAlgStatus = viewModel::setAlgStatus,
                             onRecordAlgPractice = viewModel::recordAlgPractice,
+                            onOpenScanner = { showScannerSheet = true },
+                        )
+                        AppDestination.ACADEMY -> AcademyScreen(
+                            settings = settings,
+                            rgbPhase = rgbPhase,
+                            onToggleStepCompleted = viewModel::toggleAcademyStepCompleted,
+                            onOpenCasesTab = { currentDestination = AppDestination.CASES },
                             onOpenScanner = { showScannerSheet = true },
                         )
                     }
@@ -435,10 +465,13 @@ private fun ChromaCubeApp(
             onToggleKeepScreenOn = viewModel::setKeepScreenOn,
             onToggleDarkMode = viewModel::setDarkMode,
             onToggleGhostPace = viewModel::setShowGhostPace,
+            onToggleHideTimeWhileRunning = viewModel::setHideTimeWhileRunning,
             onToggleLiveWallpaper = viewModel::setLiveWallpaperEnabled,
             onSelectWallpaperMode = viewModel::setWallpaperMode,
             onPickGalleryWallpaper = viewModel::importGalleryWallpaper,
             onClearGalleryWallpaper = viewModel::clearGalleryWallpaper,
+            onPickVideoWallpaper = viewModel::importVideoWallpaper,
+            onClearVideoWallpaper = viewModel::clearVideoWallpaper,
             onChangeGalleryDim = viewModel::setGalleryWallpaperDim,
             onSelectOrientation = viewModel::setOrientationMode,
             onToggleBluetoothEnabled = viewModel::setBluetoothEnabled,

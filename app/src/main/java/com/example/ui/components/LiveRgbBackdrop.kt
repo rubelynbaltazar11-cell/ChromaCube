@@ -1,13 +1,22 @@
 package com.example.ui.components
 
+import android.graphics.Matrix as AndroidMatrix
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
+import android.view.Surface
+import android.view.TextureView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -19,10 +28,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.example.ui.theme.RgbPreset
 import com.example.wallpaper.GalleryWallpaperStorage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -73,6 +84,180 @@ fun GalleryWallpaperBackdrop(
             bitmap = imageBitmap,
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(scrimColor.copy(alpha = dimAlpha.coerceIn(0f, 0.85f))),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            accent.copy(alpha = if (darkMode) 0.10f else 0.06f),
+                            Color.Transparent,
+                            scrimColor.copy(alpha = (dimAlpha * 0.35f).coerceIn(0f, 0.35f)),
+                        ),
+                    ),
+                ),
+        )
+    }
+}
+
+@Composable
+fun VideoWallpaperBackdrop(
+    videoPath: String,
+    dimAlpha: Float,
+    darkMode: Boolean,
+    preset: RgbPreset,
+    phase: Float,
+    modifier: Modifier = Modifier,
+) {
+    val fileExists = remember(videoPath) {
+        videoPath.isNotBlank() && File(videoPath).let { it.exists() && it.isFile }
+    }
+    var playbackFailed by remember(videoPath) { mutableStateOf(false) }
+
+    if (!fileExists || playbackFailed) {
+        LiveRgbBackdrop(
+            preset = preset,
+            phase = phase,
+            darkMode = darkMode,
+            animated = true,
+            modifier = modifier,
+        )
+        return
+    }
+
+    val scrimColor = if (darkMode) Color.Black else Color.White
+    val accent = preset.primaryAccent
+    var mediaPlayerRef by remember { mutableStateOf<MediaPlayer?>(null) }
+    var surfaceRef by remember { mutableStateOf<Surface?>(null) }
+
+    DisposableEffect(videoPath) {
+        onDispose {
+            try {
+                mediaPlayerRef?.stop()
+            } catch (_: Throwable) {
+            }
+            try {
+                mediaPlayerRef?.release()
+            } catch (_: Throwable) {
+            }
+            mediaPlayerRef = null
+            try {
+                surfaceRef?.release()
+            } catch (_: Throwable) {
+            }
+            surfaceRef = null
+        }
+    }
+
+    fun applyCenterCropTransform(view: TextureView, viewW: Int, viewH: Int, videoW: Int, videoH: Int) {
+        if (viewW <= 0 || viewH <= 0 || videoW <= 0 || videoH <= 0) return
+        val sx = viewW.toFloat() / videoW.toFloat()
+        val sy = viewH.toFloat() / videoH.toFloat()
+        val maxScale = maxOf(sx, sy)
+        val matrix = AndroidMatrix()
+        matrix.setScale(maxScale / sx, maxScale / sy, viewW / 2f, viewH / 2f)
+        view.setTransform(matrix)
+    }
+
+    fun startVideoOnTexture(view: TextureView, surfaceTexture: SurfaceTexture, width: Int, height: Int) {
+        try {
+            mediaPlayerRef?.release()
+        } catch (_: Throwable) {
+        }
+        try {
+            surfaceRef?.release()
+        } catch (_: Throwable) {
+        }
+        val surface = Surface(surfaceTexture)
+        surfaceRef = surface
+        try {
+            val mp = MediaPlayer().apply {
+                setDataSource(videoPath)
+                setSurface(surface)
+                isLooping = true
+                setVolume(0f, 0f)
+                setOnPreparedListener { player ->
+                    applyCenterCropTransform(
+                        view = view,
+                        viewW = view.width.takeIf { it > 0 } ?: width,
+                        viewH = view.height.takeIf { it > 0 } ?: height,
+                        videoW = player.videoWidth,
+                        videoH = player.videoHeight,
+                    )
+                    try {
+                        player.start()
+                    } catch (_: Throwable) {
+                        playbackFailed = true
+                    }
+                }
+                setOnVideoSizeChangedListener { _, vw, vh ->
+                    applyCenterCropTransform(
+                        view = view,
+                        viewW = view.width.takeIf { it > 0 } ?: width,
+                        viewH = view.height.takeIf { it > 0 } ?: height,
+                        videoW = vw,
+                        videoH = vh,
+                    )
+                }
+                setOnErrorListener { _, _, _ ->
+                    playbackFailed = true
+                    true
+                }
+                prepareAsync()
+            }
+            mediaPlayerRef = mp
+        } catch (_: Throwable) {
+            playbackFailed = true
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { ctx ->
+                TextureView(ctx).apply {
+                    isOpaque = false
+                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                        override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                            startVideoOnTexture(this@apply, st, w, h)
+                        }
+
+                        override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
+                            val mp = mediaPlayerRef ?: return
+                            applyCenterCropTransform(this@apply, w, h, mp.videoWidth, mp.videoHeight)
+                        }
+
+                        override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                            try {
+                                mediaPlayerRef?.stop()
+                            } catch (_: Throwable) {
+                            }
+                            try {
+                                mediaPlayerRef?.release()
+                            } catch (_: Throwable) {
+                            }
+                            mediaPlayerRef = null
+                            surfaceRef?.release()
+                            surfaceRef = null
+                            return true
+                        }
+
+                        override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
+                    }
+                }
+            },
+            update = { view ->
+                val st = view.surfaceTexture
+                if (st != null && view.isAvailable && mediaPlayerRef == null) {
+                    startVideoOnTexture(view, st, view.width, view.height)
+                }
+            },
             modifier = Modifier.fillMaxSize(),
         )
         Box(

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -110,10 +111,13 @@ fun SettingsSheet(
     onToggleKeepScreenOn: (Boolean) -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
     onToggleGhostPace: (Boolean) -> Unit,
+    onToggleHideTimeWhileRunning: (Boolean) -> Unit,
     onToggleLiveWallpaper: (Boolean) -> Unit,
     onSelectWallpaperMode: (WallpaperMode) -> Unit,
     onPickGalleryWallpaper: (Uri) -> Unit,
     onClearGalleryWallpaper: () -> Unit,
+    onPickVideoWallpaper: (Uri) -> Unit,
+    onClearVideoWallpaper: () -> Unit,
     onChangeGalleryDim: (Float) -> Unit,
     onSelectOrientation: (OrientationMode) -> Unit,
     onToggleBluetoothEnabled: (Boolean) -> Unit,
@@ -138,6 +142,18 @@ fun SettingsSheet(
     val launchGalleryPicker = {
         galleryPickerLauncher.launch(
             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
+    val videoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            onPickVideoWallpaper(uri)
+        }
+    }
+    val launchVideoPicker = {
+        videoPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
         )
     }
     val galleryPreviewBitmap = rememberGalleryImageBitmap(
@@ -439,6 +455,12 @@ fun SettingsSheet(
                     onCheckedChange = onToggleKeepScreenOn,
                 )
                 ToggleRow(
+                    title = "Hide Time While Solving",
+                    subtitle = "Hide running digits while solving so you stay focused (everything else hides automatically)",
+                    checked = settings.hideTimeWhileRunning,
+                    onCheckedChange = onToggleHideTimeWhileRunning,
+                )
+                ToggleRow(
                     title = "Ghost Replay Race (Beat PB)",
                     subtitle = "Race your Personal Best with live split delta & phase checkpoints",
                     checked = settings.showGhostPace,
@@ -479,10 +501,12 @@ fun SettingsSheet(
                         FilterChip(
                             selected = settings.wallpaperMode == mode,
                             onClick = {
-                                if (mode == WallpaperMode.GALLERY && settings.customWallpaperPath.isBlank()) {
-                                    launchGalleryPicker()
-                                } else {
-                                    onSelectWallpaperMode(mode)
+                                when {
+                                    mode == WallpaperMode.GALLERY && settings.customWallpaperPath.isBlank() ->
+                                        launchGalleryPicker()
+                                    mode == WallpaperMode.VIDEO && settings.customVideoWallpaperPath.isBlank() ->
+                                        launchVideoPicker()
+                                    else -> onSelectWallpaperMode(mode)
                                 }
                             },
                             label = { Text(mode.displayName) },
@@ -611,7 +635,10 @@ fun SettingsSheet(
                             )
                         }
 
-                        if (settings.wallpaperMode == WallpaperMode.GALLERY && settings.customWallpaperPath.isNotBlank()) {
+                        val showsCustomMediaDim =
+                            (settings.wallpaperMode == WallpaperMode.GALLERY && settings.customWallpaperPath.isNotBlank()) ||
+                                (settings.wallpaperMode == WallpaperMode.VIDEO && settings.customVideoWallpaperPath.isNotBlank())
+                        if (showsCustomMediaDim) {
                             Column {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -635,6 +662,115 @@ fun SettingsSheet(
                                     modifier = Modifier.testTag("gallery_dim_slider"),
                                 )
                             }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                // Gallery Video Wallpaper Card
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(14.dp),
+                        ),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outline,
+                                        RoundedCornerShape(10.dp),
+                                    ),
+                            ) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.VideoLibrary,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (settings.customVideoWallpaperPath.isNotBlank()) {
+                                        "Custom Video Wallpaper"
+                                    } else {
+                                        "Use a Video as Wallpaper"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = if (settings.customVideoWallpaperPath.isNotBlank()) {
+                                        if (settings.wallpaperMode == WallpaperMode.VIDEO) {
+                                            "Playing muted loop behind transparent timer"
+                                        } else {
+                                            "Saved — tap Video chip or pick a new clip"
+                                        }
+                                    } else {
+                                        "Pick any gallery video (loops muted behind timer)"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (settings.customVideoWallpaperPath.isNotBlank()) {
+                                IconButton(
+                                    onClick = onClearVideoWallpaper,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("clear_video_wallpaper_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Remove custom video wallpaper",
+                                        tint = NeonRed,
+                                    )
+                                }
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = launchVideoPicker,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("pick_video_wallpaper_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.VideoLibrary,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (settings.customVideoWallpaperPath.isNotBlank()) {
+                                    "Change Video Wallpaper"
+                                } else {
+                                    "Choose Video from Gallery"
+                                }
+                            )
                         }
                     }
                 }

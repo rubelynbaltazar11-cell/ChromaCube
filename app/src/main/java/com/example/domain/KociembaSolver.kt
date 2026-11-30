@@ -36,6 +36,29 @@ data class CubieCube(
         return CubieCube(ncp, nco, nep, neo)
     }
 
+    fun toNetState(): CubeNetState {
+        val faces = CubeFace.entries.associateWith { face ->
+            Array(3) { Array(3) { face } }
+        }
+        for (i in 0..7) {
+            val piece = cp[i]
+            val ori = co[i]
+            for (k in 0..2) {
+                val (face, rc) = CORNER_FACELETS[i][(k + ori) % 3]
+                faces.getValue(face)[rc.first][rc.second] = CORNER_COLORS[piece][k]
+            }
+        }
+        for (i in 0..11) {
+            val piece = ep[i]
+            val ori = eo[i]
+            for (k in 0..1) {
+                val (face, rc) = EDGE_FACELETS[i][(k + ori) and 1]
+                faces.getValue(face)[rc.first][rc.second] = EDGE_COLORS[piece][k]
+            }
+        }
+        return CubeNetState(size = 3, faces = faces)
+    }
+
     fun getTwist(): Int {
         var ret = 0
         for (i in 0..6) ret = 3 * ret + co[i]
@@ -112,10 +135,14 @@ data class CubieCube(
 
     fun setCpCoord(idx: Int) {
         var a = idx
+        val lehmer = IntArray(8)
+        for (j in 1..7) {
+            lehmer[j] = a % (j + 1)
+            a /= (j + 1)
+        }
         val used = BooleanArray(8)
         for (j in 7 downTo 0) {
-            var k = a % (j + 1)
-            a /= (j + 1)
+            var k = lehmer[j]
             for (i in 7 downTo 0) {
                 if (!used[i]) {
                     if (k == 0) {
@@ -141,10 +168,14 @@ data class CubieCube(
 
     fun setUdEpCoord(idx: Int) {
         var a = idx
+        val lehmer = IntArray(8)
+        for (j in 1..7) {
+            lehmer[j] = a % (j + 1)
+            a /= (j + 1)
+        }
         val used = BooleanArray(8)
         for (j in 7 downTo 0) {
-            var k = a % (j + 1)
-            a /= (j + 1)
+            var k = lehmer[j]
             for (i in 7 downTo 0) {
                 if (!used[i]) {
                     if (k == 0) {
@@ -170,10 +201,14 @@ data class CubieCube(
 
     fun setSlicePermCoord(idx: Int) {
         var a = idx
+        val lehmer = IntArray(4)
+        for (j in 1..3) {
+            lehmer[j] = a % (j + 1)
+            a /= (j + 1)
+        }
         val used = BooleanArray(4)
         for (j in 3 downTo 0) {
-            var k = a % (j + 1)
-            a /= (j + 1)
+            var k = lehmer[j]
             for (i in 3 downTo 0) {
                 if (!used[i]) {
                     if (k == 0) {
@@ -539,12 +574,27 @@ object KociembaSolver {
         val p1Moves = IntArray(24)
         val p2Moves = IntArray(24)
         var bestSolution: List<String>? = null
-        var bestLen = maxTotalLength + 1
+        val initialBudget = maxOf(maxTotalLength, 26)
+        var bestLen = initialBudget + 1
         val startNs = System.nanoTime()
+        var timedOut = false
+        var nodeCount = 0
+
+        fun checkTimeout(): Boolean {
+            if (timedOut) return true
+            nodeCount++
+            if ((nodeCount and 255) == 0) {
+                val elapsed = System.nanoTime() - startNs
+                if ((bestSolution != null && elapsed > 200_000_000L) || elapsed > 1_200_000_000L) {
+                    timedOut = true
+                }
+            }
+            return timedOut
+        }
 
         fun searchPhase2(cp: Int, udEp: Int, sp: Int, depthLeft: Int, idx: Int, lastFace: Int): Boolean {
             if (cp == 0 && udEp == 0 && sp == 0) return true
-            if (depthLeft == 0) return false
+            if (depthLeft == 0 || checkTimeout()) return false
             val h1 = tbl.cpSlicePrun[cp * N_SLICE_PERM + sp].toInt()
             val h2 = tbl.udEpSlicePrun[udEp * N_SLICE_PERM + sp].toInt()
             if (maxOf(h1, h2) > depthLeft) return false
@@ -566,6 +616,7 @@ object KociembaSolver {
                 ) {
                     return true
                 }
+                if (timedOut) return false
             }
             return false
         }
@@ -581,8 +632,10 @@ object KociembaSolver {
                 tbl.cpSlicePrun[cp * N_SLICE_PERM + sp].toInt(),
                 tbl.udEpSlicePrun[udEp * N_SLICE_PERM + sp].toInt(),
             )
+            if (maxP2 < minP2) return false
             val lastFace = if (p1Len > 0) p1Moves[p1Len - 1] / 3 else -1
             for (d2 in minP2..maxP2) {
+                if (timedOut) return false
                 if (searchPhase2(cp, udEp, sp, d2, 0, lastFace)) {
                     val full = ArrayList<String>(p1Len + d2)
                     for (i in 0 until p1Len) full.add(CubieCube.moveName(p1Moves[i]))
@@ -596,7 +649,7 @@ object KociembaSolver {
         }
 
         fun searchPhase1(twist: Int, flip: Int, slice: Int, depthLeft: Int, idx: Int, lastFace: Int): Boolean {
-            if (System.nanoTime() - startNs > 250_000_000L && bestSolution != null) return true
+            if (checkTimeout()) return true
             val h1 = tbl.sliceTwistPrun[slice * N_TWIST + twist].toInt()
             val h2 = tbl.sliceFlipPrun[slice * N_FLIP + flip].toInt()
             val h = maxOf(h1, h2)
@@ -618,7 +671,7 @@ object KociembaSolver {
                         lastFace = face,
                     )
                 ) {
-                    if (bestSolution != null && bestLen <= 21) return true
+                    if (timedOut || (bestSolution != null && bestLen <= maxTotalLength)) return true
                 }
             }
             return false
@@ -628,16 +681,13 @@ object KociembaSolver {
             tbl.sliceTwistPrun[slice0 * N_TWIST + twist0].toInt(),
             tbl.sliceFlipPrun[slice0 * N_FLIP + flip0].toInt(),
         )
-        for (d1 in minD1..12) {
-            if (d1 >= bestLen) break
+        for (d1 in minD1..14) {
+            if (d1 >= bestLen || timedOut) break
             searchPhase1(twist0, flip0, slice0, d1, 0, -1)
             if (bestSolution != null && bestLen <= maxTotalLength) break
         }
 
-        return if (bestSolution != null) {
-            Result.success(bestSolution!!)
-        } else {
-            Result.failure(IllegalStateException("Could not find Kociemba solution within time budget."))
-        }
+        return bestSolution?.let { Result.success(it) }
+            ?: Result.failure(IllegalStateException("Could not find Kociemba solution within time budget."))
     }
 }

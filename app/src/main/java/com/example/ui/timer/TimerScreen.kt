@@ -168,7 +168,6 @@ fun TimerScreen(
         if (isLandscape) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 920.dp)
                     .fillMaxSize()
                     .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -195,55 +194,66 @@ fun TimerScreen(
                             onToggleLiveWallpaper = onToggleLiveWallpaper,
                             onOpenSettings = onOpenSettings,
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        // Centered scramble in the middle in landscape
-                        ScrambleDisplayCard(
-                            context = context,
-                            rawScramble = timerState.currentScramble,
-                            formattedScramble = formattedScramble,
-                            activePuzzle = activePuzzle,
-                            isWca3x3Valid = isWca3x3Valid,
-                            settings = settings,
-                            compactMode = true,
-                            centeredLandscape = true,
-                            onExpandNet = { showExpandedNet = true },
-                            onToggleShowNet = onToggleShowNet,
-                            onSelectMultiPhase = onSelectMultiPhase,
-                            onOpenCustomScramble = { showCustomScrambleDialog = true },
-                            onNewScramble = onNewScramble,
-                            onShowMessage = onShowMessage,
-                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        // Centered scramble in the middle in landscape (no background)
+                        androidx.compose.foundation.layout.Box(
+                            modifier = Modifier.widthIn(max = 760.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ScrambleDisplayCard(
+                                context = context,
+                                rawScramble = timerState.currentScramble,
+                                formattedScramble = formattedScramble,
+                                activePuzzle = activePuzzle,
+                                isWca3x3Valid = isWca3x3Valid,
+                                settings = settings,
+                                compactMode = true,
+                                centeredLandscape = true,
+                                onExpandNet = { showExpandedNet = true },
+                                onToggleShowNet = onToggleShowNet,
+                                onSelectMultiPhase = onSelectMultiPhase,
+                                onOpenCustomScramble = { showCustomScrambleDialog = true },
+                                onNewScramble = onNewScramble,
+                                onShowMessage = onShowMessage,
+                            )
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
-                TimerTouchArena(
-                    timerState = timerState,
-                    settings = settings,
-                    rgbPhase = rgbPhase,
-                    timerFontSize = timerFontSize,
-                    pbSolve = pbSolve,
-                    ghostTargetMs = ghostTargetMs,
-                    isZen = isZen,
-                    onPadPressDown = onPadPressDown,
-                    onPadRelease = onPadRelease,
-                    onPadTouchCancel = onPadTouchCancel,
-                    onCancelInspection = onCancelInspection,
-                    modifier = Modifier.weight(1f),
-                )
-
-                AnimatedVisibility(
-                    visible = !isZen,
-                    enter = fadeIn(tween(180)),
-                    exit = fadeOut(tween(140)),
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (timerState.lastSolveId != null) {
-                            Spacer(modifier = Modifier.height(4.dp))
+                        TimerTouchArena(
+                            timerState = timerState,
+                            settings = settings,
+                            rgbPhase = rgbPhase,
+                            timerFontSize = timerFontSize,
+                            pbSolve = pbSolve,
+                            ghostTargetMs = ghostTargetMs,
+                            isZen = isZen,
+                            onPadPressDown = onPadPressDown,
+                            onPadRelease = onPadRelease,
+                            onPadTouchCancel = onPadTouchCancel,
+                            onCancelInspection = onCancelInspection,
+                            modifier = Modifier.weight(1f),
+                        )
+
+                        AnimatedVisibility(
+                            visible = !isZen && timerState.lastSolveId != null,
+                            enter = fadeIn(tween(180)),
+                            exit = fadeOut(tween(140)),
+                        ) {
                             PostSolveActionsRow(
                                 lastSolvePenalty = timerState.lastSolvePenalty,
                                 onTogglePenalty = onTogglePenalty,
@@ -252,33 +262,23 @@ fun TimerScreen(
                                 onReplayLastSolve = lastSolveEntity?.let { s -> { onOpenSolveReplay(s) } },
                             )
                         }
-                        if (!ultraCompactHeight) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                androidx.compose.foundation.layout.Box(modifier = Modifier.weight(1.1f)) {
-                                    HudStatsBar(
-                                        stats = stats,
-                                        settings = settings,
-                                        rgbPhase = rgbPhase,
-                                        compact = true,
-                                    )
-                                }
-                                androidx.compose.foundation.layout.Box(modifier = Modifier.weight(1f)) {
-                                    CompactRecentSolvesBar(
-                                        solves = solves,
-                                        bestSingleMs = bestSingleMs,
-                                        settings = settings,
-                                        onSelectSolve = { selectedHistorySolve = it },
-                                        onOpenHistoryTab = onOpenHistoryTab,
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
+                    }
+
+                    AnimatedVisibility(
+                        visible = !isZen && !ultraCompactHeight,
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(140)),
+                    ) {
+                        LandscapeRightStatsColumn(
+                            solves = solves,
+                            bestSingleMs = bestSingleMs,
+                            stats = stats,
+                            settings = settings,
+                            rgbPhase = rgbPhase,
+                            onSelectSolve = { selectedHistorySolve = it },
+                            onOpenHistoryTab = onOpenHistoryTab,
+                            modifier = Modifier.widthIn(min = 165.dp, max = 235.dp),
+                        )
                     }
                 }
             }

@@ -32,6 +32,7 @@ enum class WallpaperMode(val displayName: String, val subtitle: String) {
     LIVE_RGB("Live RGB", "Animated spectrum waves & rotating 3D cube"),
     STATIC_GLOW("Static Glow", "Fixed ambient RGB glow (no motion)"),
     GALLERY("Gallery", "Custom photo from your device gallery"),
+    VIDEO("Video", "Looping video wallpaper from your device gallery"),
     SOLID("Solid Clean", "Flat minimal background, wallpaper off");
 
     companion object {
@@ -59,6 +60,7 @@ data class TimerSettings(
     val liveWallpaperEnabled: Boolean = true,
     val wallpaperMode: WallpaperMode = WallpaperMode.LIVE_RGB,
     val customWallpaperPath: String = "",
+    val customVideoWallpaperPath: String = "",
     val galleryWallpaperDim: Float = 0.45f,
     val orientationMode: OrientationMode = OrientationMode.AUTO,
     val hideTimeWhileRunning: Boolean = false,
@@ -88,6 +90,7 @@ class SettingsDataStore(private val context: Context) {
         val LIVE_WALLPAPER_ENABLED = booleanPreferencesKey("live_wallpaper_enabled")
         val WALLPAPER_MODE = stringPreferencesKey("wallpaper_mode")
         val CUSTOM_WALLPAPER_PATH = stringPreferencesKey("custom_wallpaper_path")
+        val CUSTOM_VIDEO_WALLPAPER_PATH = stringPreferencesKey("custom_video_wallpaper_path")
         val GALLERY_WALLPAPER_DIM = floatPreferencesKey("gallery_wallpaper_dim")
         val ORIENTATION_MODE = stringPreferencesKey("orientation_mode")
         val HIDE_TIME_WHILE_RUNNING = booleanPreferencesKey("hide_time_while_running")
@@ -99,13 +102,14 @@ class SettingsDataStore(private val context: Context) {
     val settingsFlow: Flow<TimerSettings> = context.dataStore.data.map { prefs ->
         val legacyLive = prefs[Keys.LIVE_WALLPAPER_ENABLED] ?: true
         val customPath = prefs[Keys.CUSTOM_WALLPAPER_PATH] ?: ""
+        val customVideoPath = prefs[Keys.CUSTOM_VIDEO_WALLPAPER_PATH] ?: ""
         val rawWallpaperMode = prefs[Keys.WALLPAPER_MODE]?.let {
             WallpaperMode.fromName(it)
         } ?: if (legacyLive) WallpaperMode.LIVE_RGB else WallpaperMode.SOLID
-        val resolvedWallpaperMode = if (rawWallpaperMode == WallpaperMode.GALLERY && customPath.isBlank()) {
-            WallpaperMode.LIVE_RGB
-        } else {
-            rawWallpaperMode
+        val resolvedWallpaperMode = when {
+            rawWallpaperMode == WallpaperMode.GALLERY && customPath.isBlank() -> WallpaperMode.LIVE_RGB
+            rawWallpaperMode == WallpaperMode.VIDEO && customVideoPath.isBlank() -> WallpaperMode.LIVE_RGB
+            else -> rawWallpaperMode
         }
 
         TimerSettings(
@@ -133,6 +137,7 @@ class SettingsDataStore(private val context: Context) {
             liveWallpaperEnabled = resolvedWallpaperMode == WallpaperMode.LIVE_RGB,
             wallpaperMode = resolvedWallpaperMode,
             customWallpaperPath = customPath,
+            customVideoWallpaperPath = customVideoPath,
             galleryWallpaperDim = (prefs[Keys.GALLERY_WALLPAPER_DIM] ?: 0.45f).coerceIn(0f, 0.85f),
             orientationMode = prefs[Keys.ORIENTATION_MODE]?.let {
                 OrientationMode.fromName(it)
@@ -234,6 +239,27 @@ class SettingsDataStore(private val context: Context) {
             it.remove(Keys.CUSTOM_WALLPAPER_PATH)
             val current = it[Keys.WALLPAPER_MODE]
             if (current == WallpaperMode.GALLERY.name) {
+                it[Keys.WALLPAPER_MODE] = WallpaperMode.LIVE_RGB.name
+                it[Keys.LIVE_WALLPAPER_ENABLED] = true
+            }
+        }
+    }
+
+    suspend fun updateCustomVideoWallpaper(path: String, activate: Boolean = true) {
+        context.dataStore.edit {
+            it[Keys.CUSTOM_VIDEO_WALLPAPER_PATH] = path
+            if (activate && path.isNotBlank()) {
+                it[Keys.WALLPAPER_MODE] = WallpaperMode.VIDEO.name
+                it[Keys.LIVE_WALLPAPER_ENABLED] = false
+            }
+        }
+    }
+
+    suspend fun clearCustomVideoWallpaper() {
+        context.dataStore.edit {
+            it.remove(Keys.CUSTOM_VIDEO_WALLPAPER_PATH)
+            val current = it[Keys.WALLPAPER_MODE]
+            if (current == WallpaperMode.VIDEO.name) {
                 it[Keys.WALLPAPER_MODE] = WallpaperMode.LIVE_RGB.name
                 it[Keys.LIVE_WALLPAPER_ENABLED] = true
             }

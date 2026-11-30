@@ -19,6 +19,8 @@ object GalleryWallpaperStorage {
 
     private const val FILE_PREFIX = "gallery_wallpaper_"
     private const val FILE_SUFFIX = ".jpg"
+    private const val VIDEO_PREFIX = "gallery_video_"
+    private const val VIDEO_SUFFIX = ".mp4"
     private const val MAX_DIMENSION_PX = 1920
 
     suspend fun importFromUri(context: Context, uri: Uri): Result<String> = withContext(Dispatchers.IO) {
@@ -41,8 +43,30 @@ object GalleryWallpaperStorage {
         }
     }
 
+    suspend fun importVideoFromUri(context: Context, uri: Uri): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val resolver = context.contentResolver
+            val input = resolver.openInputStream(uri)
+                ?: error("Unable to read the selected video from gallery")
+            deleteSavedVideosInternal(context)
+            val outFile = File(context.filesDir, "$VIDEO_PREFIX${System.currentTimeMillis()}$VIDEO_SUFFIX")
+            input.use { src ->
+                FileOutputStream(outFile).use { dst ->
+                    val copied = src.copyTo(dst)
+                    if (copied <= 0L) error("Selected video is empty")
+                    dst.flush()
+                }
+            }
+            outFile.absolutePath
+        }
+    }
+
     suspend fun deleteSavedWallpapers(context: Context) = withContext(Dispatchers.IO) {
         deleteSavedWallpapersInternal(context)
+    }
+
+    suspend fun deleteSavedVideos(context: Context) = withContext(Dispatchers.IO) {
+        deleteSavedVideosInternal(context)
     }
 
     fun loadBitmap(path: String, maxDimensionPx: Int = MAX_DIMENSION_PX): Bitmap? {
@@ -66,6 +90,14 @@ object GalleryWallpaperStorage {
     private fun deleteSavedWallpapersInternal(context: Context) {
         context.filesDir.listFiles { _, name ->
             name.startsWith(FILE_PREFIX) && name.endsWith(FILE_SUFFIX)
+        }?.forEach { file ->
+            runCatching { file.delete() }
+        }
+    }
+
+    private fun deleteSavedVideosInternal(context: Context) {
+        context.filesDir.listFiles { _, name ->
+            name.startsWith(VIDEO_PREFIX) && name.endsWith(VIDEO_SUFFIX)
         }?.forEach { file ->
             runCatching { file.delete() }
         }

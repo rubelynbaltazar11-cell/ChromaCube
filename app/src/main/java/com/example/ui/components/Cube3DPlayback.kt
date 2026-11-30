@@ -80,7 +80,8 @@ private data class Quad3D(
     val p2: Vec3,
     val p3: Vec3,
     val color: Color,
-    val depth: Float,
+    val distSq: Float,
+    val isSticker: Boolean,
 )
 
 private enum class RotAxis { X, Y, Z }
@@ -208,6 +209,7 @@ fun Interactive3DCubeCanvas(
             cx: Int,
             cy: Int,
             cz: Int,
+            isSticker: Boolean = true,
         ) {
             val va = toCamera(a, cx, cy, cz)
             val vb = toCamera(b, cx, cy, cz)
@@ -228,9 +230,11 @@ fun Interactive3DCubeCanvas(
             val midY = (va.y + vb.y + vc.y + vd.y) * 0.25f
             val midZ = (va.z + vb.z + vc.z + vd.z) * 0.25f
             // Camera sits at (0, 0, +camDist) looking toward origin
-            val dot = nx * (-midX) + ny * (-midY) + nz * (camDist - midZ)
+            val dz = camDist - midZ
+            val dot = nx * (-midX) + ny * (-midY) + nz * dz
             if (dot > 0f) {
-                quads.add(Quad3D(va, vb, vc, vd, color, midZ))
+                val distSq = midX * midX + midY * midY + dz * dz
+                quads.add(Quad3D(va, vb, vc, vd, color, distSq, isSticker))
             }
         }
 
@@ -248,42 +252,42 @@ fun Interactive3DCubeCanvas(
                         Vec3(ox + half, oy - half, oz - half),
                         Vec3(ox + half, oy + half, oz - half),
                         Vec3(ox + half, oy + half, oz + half),
-                        CubeFrame, cx, cy, cz,
+                        CubeFrame, cx, cy, cz, isSticker = false,
                     ) // +X
                     addQuad(
                         Vec3(ox - half, oy - half, oz - half),
                         Vec3(ox - half, oy - half, oz + half),
                         Vec3(ox - half, oy + half, oz + half),
                         Vec3(ox - half, oy + half, oz - half),
-                        CubeFrame, cx, cy, cz,
+                        CubeFrame, cx, cy, cz, isSticker = false,
                     ) // -X
                     addQuad(
                         Vec3(ox - half, oy + half, oz + half),
                         Vec3(ox + half, oy + half, oz + half),
                         Vec3(ox + half, oy + half, oz - half),
                         Vec3(ox - half, oy + half, oz - half),
-                        CubeFrame, cx, cy, cz,
+                        CubeFrame, cx, cy, cz, isSticker = false,
                     ) // +Y
                     addQuad(
                         Vec3(ox - half, oy - half, oz - half),
                         Vec3(ox + half, oy - half, oz - half),
                         Vec3(ox + half, oy - half, oz + half),
                         Vec3(ox - half, oy - half, oz + half),
-                        CubeFrame, cx, cy, cz,
+                        CubeFrame, cx, cy, cz, isSticker = false,
                     ) // -Y
                     addQuad(
                         Vec3(ox - half, oy - half, oz + half),
                         Vec3(ox + half, oy - half, oz + half),
                         Vec3(ox + half, oy + half, oz + half),
                         Vec3(ox - half, oy + half, oz + half),
-                        CubeFrame, cx, cy, cz,
+                        CubeFrame, cx, cy, cz, isSticker = false,
                     ) // +Z
                     addQuad(
                         Vec3(ox + half, oy - half, oz - half),
                         Vec3(ox - half, oy - half, oz - half),
                         Vec3(ox - half, oy + half, oz - half),
                         Vec3(ox + half, oy + half, oz - half),
-                        CubeFrame, cx, cy, cz,
+                        CubeFrame, cx, cy, cz, isSticker = false,
                     ) // -Z
 
                     // Exterior colored stickers
@@ -351,7 +355,11 @@ fun Interactive3DCubeCanvas(
             }
         }
 
-        quads.sortBy { it.depth }
+        quads.sortWith(
+            compareByDescending<Quad3D> { q ->
+                if (q.isSticker) q.distSq - 0.04f else q.distSq
+            }.thenBy { it.isSticker }
+        )
 
         quads.forEach { q ->
             val p0 = project(q.p0)

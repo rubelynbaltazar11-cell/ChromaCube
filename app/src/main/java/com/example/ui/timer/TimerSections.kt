@@ -86,10 +86,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -98,6 +95,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.filled.VideoLibrary
 import com.example.bluetooth.BleConnectionState
 import com.example.bluetooth.BleCubeUiState
 import com.example.data.local.CubeSessionEntity
@@ -142,172 +140,160 @@ internal fun TimerHeaderRow(
     onToggleLiveWallpaper: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    Row(
+    val ovalShape = RoundedCornerShape(50)
+    Box(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        contentAlignment = Alignment.Center,
     ) {
         Surface(
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = ovalShape,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.42f),
             modifier = Modifier
-                .weight(1f, fill = false)
-                .clip(RoundedCornerShape(50))
+                .clip(ovalShape)
                 .border(
-                    1.dp,
-                    MaterialTheme.colorScheme.outline,
-                    RoundedCornerShape(50),
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                    shape = ovalShape,
                 )
-                .clickable(onClick = onOpenSessionPicker)
-                .testTag("session_selector_button"),
+                .testTag("top_features_oval"),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.GridView,
-                    contentDescription = "Puzzle & Session",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                RgbText(
-                    text = activeSession?.name ?: "Main 3x3",
-                    preset = settings.rgbPreset,
-                    phase = rgbPhase,
-                    enabled = settings.rgbScope == RgbScope.FULL_NEON,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Text(
-                        text = activePuzzle.shortName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                    )
-                }
-                Spacer(modifier = Modifier.width(3.dp))
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = "Switch session or event",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.width(6.dp))
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .rgbBorder(
-                        preset = settings.rgbPreset,
-                        phase = rgbPhase,
-                        shape = RoundedCornerShape(50),
-                        width = 1.2.dp,
-                    )
-                    .clickable(onClick = onCycleRgb)
-                    .testTag("quick_rgb_cycle_button"),
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                    modifier = Modifier
+                        .clip(ovalShape)
+                        .clickable(onClick = onOpenSessionPicker)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .testTag("session_selector_button"),
                     verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.GridView,
+                        contentDescription = "Puzzle & Session",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    RgbText(
+                        text = activePuzzle.shortName,
+                        preset = settings.rgbPreset,
+                        phase = rgbPhase,
+                        enabled = settings.rgbScope == RgbScope.FULL_NEON,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                    )
+                    activeSession?.name?.takeIf { it.isNotBlank() && it != activePuzzle.displayName }?.let { sName ->
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "• $sName",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 88.dp),
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = "Switch session or event",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(width = 1.dp, height = 16.dp)
+                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                )
+
+                IconButton(
+                    onClick = onCycleRgb,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .testTag("quick_rgb_cycle_button"),
                 ) {
                     Icon(
                         imageVector = Icons.Default.Palette,
                         contentDescription = "Cycle RGB theme",
                         tint = settings.rgbPreset.colors.first(),
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    RgbText(
-                        text = "RGB",
-                        preset = settings.rgbPreset,
-                        phase = rgbPhase,
-                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.size(17.dp),
                     )
                 }
-            }
 
-            IconButton(
-                onClick = onOpenScanner,
-                modifier = Modifier
-                    .size(40.dp)
-                    .testTag("quick_scanner_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.CameraAlt,
-                    contentDescription = "Camera Color Scanner & 3D Solver",
-                    tint = NeonCyan,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+                IconButton(
+                    onClick = onOpenScanner,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .testTag("quick_scanner_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CameraAlt,
+                        contentDescription = "Camera Color Scanner & 3D Solver",
+                        tint = NeonCyan,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
 
-            IconButton(
-                onClick = onOpenBluetooth,
-                modifier = Modifier
-                    .size(40.dp)
-                    .testTag("quick_bluetooth_button"),
-            ) {
-                val isConnected = bleState.connectionState == BleConnectionState.CONNECTED
-                Icon(
-                    imageVector = if (isConnected) Icons.Default.BluetoothConnected else Icons.Default.Bluetooth,
-                    contentDescription = "Bluetooth smart cube (${bleState.connectionState.label})",
-                    tint = when {
-                        isConnected -> NeonLime
-                        settings.bluetoothEnabled -> NeonCyan
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+                IconButton(
+                    onClick = onOpenBluetooth,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .testTag("quick_bluetooth_button"),
+                ) {
+                    val isConnected = bleState.connectionState == BleConnectionState.CONNECTED
+                    Icon(
+                        imageVector = if (isConnected) Icons.Default.BluetoothConnected else Icons.Default.Bluetooth,
+                        contentDescription = "Bluetooth smart cube (${bleState.connectionState.label})",
+                        tint = when {
+                            isConnected -> NeonLime
+                            settings.bluetoothEnabled -> NeonCyan
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
 
-            IconButton(
-                onClick = onToggleLiveWallpaper,
-                modifier = Modifier
-                    .size(40.dp)
-                    .testTag("quick_wallpaper_mode_button"),
-            ) {
-                Icon(
-                    imageVector = when (settings.wallpaperMode) {
-                        WallpaperMode.LIVE_RGB -> Icons.Default.AutoAwesome
-                        WallpaperMode.GALLERY -> Icons.Default.PhotoLibrary
-                        WallpaperMode.STATIC_GLOW, WallpaperMode.SOLID -> Icons.Default.Wallpaper
-                    },
-                    contentDescription = "Cycle wallpaper mode (${settings.wallpaperMode.displayName})",
-                    tint = when (settings.wallpaperMode) {
-                        WallpaperMode.LIVE_RGB, WallpaperMode.GALLERY -> NeonCyan
-                        WallpaperMode.STATIC_GLOW, WallpaperMode.SOLID -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+                IconButton(
+                    onClick = onToggleLiveWallpaper,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .testTag("quick_wallpaper_mode_button"),
+                ) {
+                    Icon(
+                        imageVector = when (settings.wallpaperMode) {
+                            WallpaperMode.LIVE_RGB -> Icons.Default.AutoAwesome
+                            WallpaperMode.GALLERY -> Icons.Default.PhotoLibrary
+                            WallpaperMode.VIDEO -> Icons.Default.VideoLibrary
+                            WallpaperMode.STATIC_GLOW, WallpaperMode.SOLID -> Icons.Default.Wallpaper
+                        },
+                        contentDescription = "Cycle wallpaper mode (${settings.wallpaperMode.displayName})",
+                        tint = when (settings.wallpaperMode) {
+                            WallpaperMode.LIVE_RGB, WallpaperMode.GALLERY, WallpaperMode.VIDEO -> NeonCyan
+                            WallpaperMode.STATIC_GLOW, WallpaperMode.SOLID -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
 
-            IconButton(
-                onClick = onOpenSettings,
-                modifier = Modifier
-                    .size(40.dp)
-                    .testTag("open_settings_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Settings,
-                    contentDescription = "RGB & Timer Settings",
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp),
-                )
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .testTag("open_settings_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "RGB & Timer Settings",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
             }
         }
     }
@@ -331,68 +317,69 @@ internal fun ScrambleDisplayCard(
     onShowMessage: (String) -> Unit,
 ) {
     var showPhaseMenu by remember { mutableStateOf(false) }
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
+    val textShadow = remember(settings.darkMode) {
+        Shadow(
+            color = if (settings.darkMode) Color.Black.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.65f),
+            offset = Offset(0f, 1.5f),
+            blurRadius = 6f,
+        )
+    }
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outline,
-                RoundedCornerShape(20.dp),
-            ),
+            .background(Color.Transparent)
+            .padding(horizontal = if (compactMode || centeredLandscape) 6.dp else 4.dp, vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(modifier = Modifier.padding(horizontal = if (centeredLandscape) 12.dp else if (compactMode) 12.dp else 16.dp, vertical = if (centeredLandscape) 4.dp else if (compactMode) 10.dp else 14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = rawScramble,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontSize = when {
-                            centeredLandscape -> 14.sp
-                            compactMode -> 13.sp
-                            activePuzzle.scrambleLength > 25 -> 13.sp
-                            else -> 15.sp
-                        },
-                        lineHeight = if (compactMode || centeredLandscape) 19.sp else 21.sp,
-                    ),
-                    textAlign = if (centeredLandscape) TextAlign.Center else TextAlign.Start,
-                    maxLines = if (centeredLandscape) 2 else if (compactMode) 3 else 4,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("Scramble", rawScramble))
-                            onShowMessage("Scramble copied")
-                        }
-                        .padding(if (centeredLandscape) 1.dp else 4.dp)
-                        .testTag("main_scramble_text"),
-                )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (centeredLandscape) Arrangement.Center else Arrangement.Start,
+        ) {
+            Text(
+                text = formattedScramble,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = when {
+                        centeredLandscape -> 14.sp
+                        compactMode -> 13.5.sp
+                        activePuzzle.scrambleLength > 25 -> 13.5.sp
+                        else -> 15.5.sp
+                    },
+                    lineHeight = if (compactMode || centeredLandscape) 19.sp else 22.sp,
+                    shadow = textShadow,
+                ),
+                textAlign = TextAlign.Center,
+                maxLines = if (centeredLandscape) 2 else if (compactMode) 3 else 4,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("Scramble", rawScramble))
+                        onShowMessage("Scramble copied")
+                    }
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .testTag("main_scramble_text"),
+            )
 
-                if (settings.showCubeNet) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    CubeNetPreview(
-                        puzzleType = activePuzzle,
-                        scramble = rawScramble,
-                        onClick = onExpandNet,
-                        modifier = Modifier
-                            .size(
-                                width = if (centeredLandscape) 64.dp else if (compactMode) 82.dp else 96.dp,
-height = if (centeredLandscape) 46.dp else if (compactMode) 60.dp else 72.dp,
-                            )
-                            .background(
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                RoundedCornerShape(12.dp),
-                            )
-                            .padding(5.dp),
-                    )
-                }
+            if (settings.showCubeNet && !centeredLandscape) {
+                Spacer(modifier = Modifier.width(8.dp))
+                CubeNetPreview(
+                    puzzleType = activePuzzle,
+                    scramble = rawScramble,
+                    onClick = onExpandNet,
+                    modifier = Modifier
+                        .size(
+                            width = if (compactMode) 68.dp else 82.dp,
+                            height = if (compactMode) 50.dp else 60.dp,
+                        )
+                        .padding(2.dp),
+                )
             }
+        }
 
             Spacer(modifier = Modifier.height(6.dp))
 
@@ -545,21 +532,20 @@ height = if (centeredLandscape) 46.dp else if (compactMode) 60.dp else 72.dp,
                     IconButton(
                         onClick = onNewScramble,
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(34.dp)
                             .testTag("refresh_scramble_button"),
                     ) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
                             contentDescription = "New scramble",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
             }
         }
     }
-}
 
 @Composable
 internal fun TimerTouchArena(
@@ -581,19 +567,12 @@ internal fun TimerTouchArena(
         animationSpec = tween(40),
         label = "hold_arc",
     )
-    val arenaShape = RoundedCornerShape(26.dp)
-    val outlineColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 140.dp)
-            .clip(arenaShape)
-            .background(
-                MaterialTheme.colorScheme.surface.copy(
-                    alpha = if (isZen) 0.42f else 0.54f,
-                ),
-            )
+            .heightIn(min = 130.dp)
+            .background(Color.Transparent)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
@@ -613,7 +592,7 @@ internal fun TimerTouchArena(
         val arenaHeightDp = maxHeight
         val isShortArena = arenaHeightDp < 195.dp
 
-        // Draw non-overlapping ambient aura + perimeter progress border around the arena edge
+        // Transparent arena with atmospheric radial glow when holding/ready/solving and zero borders
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
@@ -624,91 +603,55 @@ internal fun TimerTouchArena(
             val colorIdx = ((rgbPhase * rgbCount).toInt()).coerceIn(0, rgbCount - 1)
             val activeAura = settings.rgbPreset.colors[colorIdx]
 
-            val inset = 3.dp.toPx()
-            val corner = 24.dp.toPx()
-            val frameWidth = (w - inset * 2f).coerceAtLeast(1f)
-            val frameHeight = (h - inset * 2f).coerceAtLeast(1f)
-
-            fun drawPerimeterProgress(color: Color, fraction: Float, strokePx: Float) {
-                // Track border
-                drawRoundRect(
-                    color = color.copy(alpha = 0.18f),
-                    topLeft = Offset(inset, inset),
-                    size = Size(frameWidth, frameHeight),
-                    cornerRadius = CornerRadius(corner, corner),
-                    style = Stroke(width = strokePx),
-                )
-                val clamped = fraction.coerceIn(0f, 1f)
-                if (clamped > 0.005f) {
-                    val fullPath = Path().apply {
-                        addRoundRect(
-                            RoundRect(
-                                rect = Rect(inset, inset, w - inset, h - inset),
-                                cornerRadius = CornerRadius(corner, corner),
-                            )
-                        )
-                    }
-                    val pm = PathMeasure()
-                    pm.setPath(fullPath, false)
-                    val seg = Path()
-                    pm.getSegment(0f, pm.length * clamped, seg, true)
-                    drawPath(
-                        path = seg,
-                        color = color,
-                        style = Stroke(width = strokePx, cap = StrokeCap.Round),
-                    )
-                }
-            }
-
             when (timerState.phase) {
                 TimerPhase.HOLDING -> {
+                    val intensity = 0.22f + holdArcProgress * 0.26f
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(NeonRed.copy(alpha = 0.20f), Color.Transparent),
+                            colors = listOf(
+                                NeonRed.copy(alpha = intensity),
+                                NeonRed.copy(alpha = intensity * 0.45f),
+                                Color.Transparent,
+                            ),
                             center = Offset(cx, cy),
-                            radius = auraRadius,
+                            radius = auraRadius * (0.75f + holdArcProgress * 0.35f),
                         ),
-                        radius = auraRadius,
+                        radius = auraRadius * (0.75f + holdArcProgress * 0.35f),
                         center = Offset(cx, cy),
                     )
-                    drawPerimeterProgress(NeonRed, holdArcProgress, 3.5.dp.toPx())
                 }
                 TimerPhase.READY -> {
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(NeonLime.copy(alpha = 0.22f), Color.Transparent),
+                            colors = listOf(
+                                NeonLime.copy(alpha = 0.42f),
+                                NeonLime.copy(alpha = 0.16f),
+                                Color.Transparent,
+                            ),
                             center = Offset(cx, cy),
-                            radius = auraRadius,
+                            radius = auraRadius * 1.05f,
                         ),
-                        radius = auraRadius,
+                        radius = auraRadius * 1.05f,
                         center = Offset(cx, cy),
-                    )
-                    drawRoundRect(
-                        color = NeonLime.copy(alpha = 0.85f),
-                        topLeft = Offset(inset, inset),
-                        size = Size(frameWidth, frameHeight),
-                        cornerRadius = CornerRadius(corner, corner),
-                        style = Stroke(width = 3.dp.toPx()),
                     )
                 }
                 TimerPhase.INSPECTION -> {
                     val remMs = timerState.inspectionRemainingMs.coerceAtLeast(0L)
-                    val frac = (remMs / 15_000f).coerceIn(0f, 1f)
-                    val ringColor = when {
+                    val glowColor = when {
                         remMs <= 3_000L -> NeonRed
                         remMs <= 7_000L -> NeonAmber
                         else -> NeonCyan
                     }
+                    // Borderless inspection: soft radial glow only, no perimeter border
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(ringColor.copy(alpha = 0.16f), Color.Transparent),
+                            colors = listOf(glowColor.copy(alpha = 0.14f), Color.Transparent),
                             center = Offset(cx, cy),
-                            radius = auraRadius,
+                            radius = auraRadius * 0.85f,
                         ),
-                        radius = auraRadius,
+                        radius = auraRadius * 0.85f,
                         center = Offset(cx, cy),
                     )
-                    drawPerimeterProgress(ringColor, frac, 3.5.dp.toPx())
                 }
                 TimerPhase.RUNNING -> {
                     drawCircle(
@@ -720,32 +663,8 @@ internal fun TimerTouchArena(
                         radius = auraRadius,
                         center = Offset(cx, cy),
                     )
-                    drawRoundRect(
-                        color = activeAura.copy(alpha = 0.35f),
-                        topLeft = Offset(inset, inset),
-                        size = Size(frameWidth, frameHeight),
-                        cornerRadius = CornerRadius(corner, corner),
-                        style = Stroke(width = 1.5.dp.toPx()),
-                    )
                 }
-                else -> {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(activeAura.copy(alpha = 0.07f), Color.Transparent),
-                            center = Offset(cx, cy),
-                            radius = auraRadius,
-                        ),
-                        radius = auraRadius,
-                        center = Offset(cx, cy),
-                    )
-                    drawRoundRect(
-                        color = outlineColor,
-                        topLeft = Offset(inset, inset),
-                        size = Size(frameWidth, frameHeight),
-                        cornerRadius = CornerRadius(corner, corner),
-                        style = Stroke(width = 1.dp.toPx()),
-                    )
-                }
+                else -> Unit
             }
         }
 
@@ -877,7 +796,7 @@ internal fun TimerTouchArena(
                         spanPx = 760f,
                     )
 
-                    if (timerState.phase == TimerPhase.RUNNING && settings.showGhostPace) {
+                    if (timerState.phase == TimerPhase.RUNNING && settings.showGhostPace && !settings.hideTimeWhileRunning) {
                         val ghostRace = SolveAnalyzer.computeGhostRace(
                             pbSolve = pbSolve,
                             elapsedMs = timerState.displayTimeMs,
@@ -1171,51 +1090,190 @@ internal fun HudStatsBar(
     compact: Boolean = false,
 ) {
     val useRgbStats = settings.rgbScope != RgbScope.TIMER_ONLY
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outline,
-                RoundedCornerShape(16.dp),
-            ),
+            .background(Color.Transparent)
+            .padding(horizontal = 8.dp, vertical = if (compact) 4.dp else 6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = if (compact) 7.dp else 10.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+        HudStatPill(
+            label = "BEST",
+            value = TimeFormatter.formatStat(stats.bestSingle, settings.threeDecimals),
+            useRgb = useRgbStats,
+            settings = settings,
+            rgbPhase = rgbPhase,
+        )
+        HudStatPill(
+            label = "Ao5",
+            value = TimeFormatter.formatStat(stats.currentAo5, settings.threeDecimals),
+            useRgb = useRgbStats,
+            settings = settings,
+            rgbPhase = rgbPhase,
+        )
+        HudStatPill(
+            label = "Ao12",
+            value = TimeFormatter.formatStat(stats.currentAo12, settings.threeDecimals),
+            useRgb = useRgbStats,
+            settings = settings,
+            rgbPhase = rgbPhase,
+        )
+        HudStatPill(
+            label = "MEAN (${stats.totalCount})",
+            value = TimeFormatter.formatStat(stats.sessionMean, settings.threeDecimals),
+            useRgb = useRgbStats,
+            settings = settings,
+            rgbPhase = rgbPhase,
+        )
+    }
+}
+
+@Composable
+internal fun LandscapeRightStatsColumn(
+    solves: List<CubeSolveEntity>,
+    bestSingleMs: Long?,
+    stats: SessionStats,
+    settings: TimerSettings,
+    rgbPhase: Float,
+    onSelectSolve: (CubeSolveEntity) -> Unit,
+    onOpenHistoryTab: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val useRgbStats = settings.rgbScope != RgbScope.TIMER_ONLY
+    Column(
+        modifier = modifier
+            .background(Color.Transparent)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+    ) {
+        // Key averages (no background)
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            HudStatPill(
-                label = "BEST",
-                value = TimeFormatter.formatStat(stats.bestSingle, settings.threeDecimals),
-                useRgb = useRgbStats,
-                settings = settings,
-                rgbPhase = rgbPhase,
-            )
-            HudStatPill(
-                label = "Ao5",
-                value = TimeFormatter.formatStat(stats.currentAo5, settings.threeDecimals),
-                useRgb = useRgbStats,
-                settings = settings,
-                rgbPhase = rgbPhase,
-            )
-            HudStatPill(
-                label = "Ao12",
-                value = TimeFormatter.formatStat(stats.currentAo12, settings.threeDecimals),
-                useRgb = useRgbStats,
-                settings = settings,
-                rgbPhase = rgbPhase,
-            )
-            HudStatPill(
-                label = "MEAN (${stats.totalCount})",
-                value = TimeFormatter.formatStat(stats.sessionMean, settings.threeDecimals),
-                useRgb = useRgbStats,
-                settings = settings,
-                rgbPhase = rgbPhase,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                HudStatPill(
+                    label = "BEST",
+                    value = TimeFormatter.formatStat(stats.bestSingle, settings.threeDecimals),
+                    useRgb = useRgbStats,
+                    settings = settings,
+                    rgbPhase = rgbPhase,
+                )
+                HudStatPill(
+                    label = "Ao5",
+                    value = TimeFormatter.formatStat(stats.currentAo5, settings.threeDecimals),
+                    useRgb = useRgbStats,
+                    settings = settings,
+                    rgbPhase = rgbPhase,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                HudStatPill(
+                    label = "Ao12",
+                    value = TimeFormatter.formatStat(stats.currentAo12, settings.threeDecimals),
+                    useRgb = useRgbStats,
+                    settings = settings,
+                    rgbPhase = rgbPhase,
+                )
+                HudStatPill(
+                    label = "MEAN (${stats.totalCount})",
+                    value = TimeFormatter.formatStat(stats.sessionMean, settings.threeDecimals),
+                    useRgb = useRgbStats,
+                    settings = settings,
+                    rgbPhase = rgbPhase,
+                )
+            }
+        }
+
+        // Recent solves (no background)
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.testTag("timer_history_list"),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.History,
+                    contentDescription = "Recent solves",
+                    tint = NeonCyan,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = "RECENT",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "All (${solves.size})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NeonCyan,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onOpenHistoryTab)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .testTag("view_all_history_button"),
+                )
+            }
+            if (solves.isEmpty()) {
+                Text(
+                    text = "No solves yet",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    itemsIndexed(solves.take(10), key = { _, item -> item.id }) { idx, solve ->
+                        val penalty = SolvePenalty.fromName(solve.penalty)
+                        val eff = StatsCalculator.effectiveTimeMs(solve.rawTimeMs, penalty)
+                        val isPb = eff != null && bestSingleMs != null && eff == bestSingleMs
+                        val timeText = TimeFormatter.formatMillis(
+                            solve.rawTimeMs,
+                            settings.threeDecimals,
+                            penalty,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onSelectSolve(solve) }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                                .testTag("recent_solve_chip_$idx"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            if (isPb) {
+                                Icon(
+                                    imageVector = Icons.Default.EmojiEvents,
+                                    contentDescription = "Personal Best",
+                                    tint = NeonAmber,
+                                    modifier = Modifier.size(11.dp),
+                                )
+                            }
+                            Text(
+                                text = timeText,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = JetBrainsMonoFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                ),
+                                color = when (penalty) {
+                                    SolvePenalty.DNF -> NeonRed
+                                    SolvePenalty.PLUS_TWO -> NeonAmber
+                                    else -> if (isPb) NeonLime else MaterialTheme.colorScheme.onSurface
+                                },
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1229,125 +1287,100 @@ internal fun CompactRecentSolvesBar(
     onOpenHistoryTab: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outline,
-                RoundedCornerShape(14.dp),
-            )
+            .background(Color.Transparent)
+            .padding(horizontal = 4.dp, vertical = 4.dp)
             .testTag("timer_history_list"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Default.History,
-                contentDescription = "Recent solves",
-                tint = NeonCyan,
-                modifier = Modifier.size(14.dp),
+        Icon(
+            imageVector = Icons.Default.History,
+            contentDescription = "Recent solves",
+            tint = NeonCyan,
+            modifier = Modifier.size(14.dp),
+        )
+
+        if (solves.isEmpty()) {
+            Text(
+                text = "No solves yet",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
             )
+        } else {
+            LazyRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                itemsIndexed(solves.take(15), key = { _, item -> item.id }) { idx, solve ->
+                    val penalty = SolvePenalty.fromName(solve.penalty)
+                    val eff = StatsCalculator.effectiveTimeMs(solve.rawTimeMs, penalty)
+                    val isPb = eff != null && bestSingleMs != null && eff == bestSingleMs
+                    val solveNum = solves.size - idx
+                    val timeText = TimeFormatter.formatMillis(
+                        solve.rawTimeMs,
+                        settings.threeDecimals,
+                        penalty,
+                    )
 
-            if (solves.isEmpty()) {
-                Text(
-                    text = "No solves yet",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                LazyRow(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    itemsIndexed(solves.take(15), key = { _, item -> item.id }) { idx, solve ->
-                        val penalty = SolvePenalty.fromName(solve.penalty)
-                        val eff = StatsCalculator.effectiveTimeMs(solve.rawTimeMs, penalty)
-                        val isPb = eff != null && bestSingleMs != null && eff == bestSingleMs
-                        val solveNum = solves.size - idx
-                        val timeText = TimeFormatter.formatMillis(
-                            solve.rawTimeMs,
-                            settings.threeDecimals,
-                            penalty,
-                        )
-
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isPb) {
-                                NeonLime.copy(alpha = 0.14f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
-                            },
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { onSelectSolve(solve) }
-                                .testTag("recent_solve_chip_$idx"),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                if (isPb) {
-                                    Icon(
-                                        imageVector = Icons.Default.EmojiEvents,
-                                        contentDescription = "Personal Best",
-                                        tint = NeonAmber,
-                                        modifier = Modifier.size(11.dp),
-                                    )
-                                } else {
-                                    Text(
-                                        text = "#$solveNum",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Text(
-                                    text = timeText,
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontFamily = JetBrainsMonoFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp,
-                                    ),
-                                    color = when (penalty) {
-                                        SolvePenalty.DNF -> NeonRed
-                                        SolvePenalty.PLUS_TWO -> NeonAmber
-                                        else -> if (isPb) NeonLime else MaterialTheme.colorScheme.onSurface
-                                    },
-                                    maxLines = 1,
-                                )
-                            }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onSelectSolve(solve) }
+                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                            .testTag("recent_solve_chip_$idx"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        if (isPb) {
+                            Icon(
+                                imageVector = Icons.Default.EmojiEvents,
+                                contentDescription = "Personal Best",
+                                tint = NeonAmber,
+                                modifier = Modifier.size(11.dp),
+                            )
+                        } else {
+                            Text(
+                                text = "#$solveNum",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
+                        Text(
+                            text = timeText,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = JetBrainsMonoFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                            ),
+                            color = when (penalty) {
+                                SolvePenalty.DNF -> NeonRed
+                                SolvePenalty.PLUS_TWO -> NeonAmber
+                                else -> if (isPb) NeonLime else MaterialTheme.colorScheme.onSurface
+                            },
+                            maxLines = 1,
+                        )
                     }
                 }
             }
-
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onOpenHistoryTab)
-                    .testTag("view_all_history_button"),
-            ) {
-                Text(
-                    text = "All (${solves.size})",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-            }
         }
+
+        Text(
+            text = "All (${solves.size})",
+            style = MaterialTheme.typography.labelSmall,
+            color = NeonCyan,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onOpenHistoryTab)
+                .padding(horizontal = 6.dp, vertical = 4.dp)
+                .testTag("view_all_history_button"),
+        )
     }
 }
 
@@ -1365,7 +1398,7 @@ private fun HudStatPill(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(1.dp))
         RgbText(
             text = value,
             preset = settings.rgbPreset,

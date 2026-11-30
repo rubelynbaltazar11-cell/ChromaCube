@@ -56,12 +56,15 @@ object CubeSolver {
     }
 
     private fun composeTokens(tokens: List<String>): CubieCube {
-        var c = CubieCube()
-        tokens.forEach { tok ->
-            val m = moveCubiesByName[tok] ?: CubieCube.fromNetState(CubeSimulator.simulate(3, tok)).getOrThrow()
-            c = c.multiply(m)
+        if (tokens.isEmpty()) return CubieCube()
+        if (tokens.all { it in moveCubiesByName }) {
+            var c = CubieCube()
+            tokens.forEach { tok ->
+                c = c.multiply(moveCubiesByName.getValue(tok))
+            }
+            return c
         }
-        return c
+        return CubieCube.fromNetState(CubeSimulator.simulate(3, tokens.joinToString(" "))).getOrThrow()
     }
 
     private fun makeMacro(tokens: List<String>, name: String = tokens.joinToString(" ")): Macro =
@@ -781,11 +784,7 @@ object CubeSolver {
         return true
     }
 
-    private fun applyCubieMovesToSolvedNet(cubie: CubieCube): CubeNetState {
-        // Fallback net reconstructor only used if an impossible partial branch occurs
-        val solved = CubeSimulator.simulate(3, "")
-        return solved
-    }
+    private fun applyCubieMovesToSolvedNet(cubie: CubieCube): CubeNetState = cubie.toNetState()
 
     fun simplifyFaceMoves(tokens: List<String>): List<String> {
         val stack = mutableListOf<Pair<String, Int>>() // base -> quarter turns (1..3)
