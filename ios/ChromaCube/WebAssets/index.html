@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ChromaCube" />
+  <meta name="theme-color" content="#0d101b" />
+  <title>ChromaCube</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="bgLayer" class="bg-layer live-rgb">
+    <div class="aurora-orb orb-a"></div>
+    <div class="aurora-orb orb-b"></div>
+    <div class="aurora-orb orb-c"></div>
+    <img id="photoWallpaper" class="media-wall hidden" alt="" />
+    <video id="videoWallpaper" class="media-wall hidden" autoplay loop muted playsinline webkit-playsinline></video>
+    <div id="bgDimmer" class="bg-dimmer"></div>
+  </div>
+
+  <div id="holdGlow" class="hold-glow"></div>
+
+  <div id="shell" class="shell">
+    <nav id="navRail" class="rail">
+      <div class="nav-item active" data-tab="timer" onclick="switchTab('timer',this)">
+        <div class="nav-pill"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6"/></svg></div>
+        <span>Timer</span>
+      </div>
+      <div class="nav-item" data-tab="solves" onclick="switchTab('solves',this)">
+        <div class="nav-pill"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></div>
+        <span>Solves</span>
+      </div>
+      <div class="nav-item" data-tab="stats" onclick="switchTab('stats',this)">
+        <div class="nav-pill"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg></div>
+        <span>Stats</span>
+      </div>
+      <div class="nav-item" data-tab="cases" onclick="switchTab('cases',this)">
+        <div class="nav-pill"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg></div>
+        <span>Cases</span>
+      </div>
+      <div class="nav-item" data-tab="academy" onclick="switchTab('academy',this)">
+        <div class="nav-pill"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></div>
+        <span>Academy</span>
+      </div>
+    </nav>
+
+    <main class="main">
+      <!-- Top-middle transparent pill oval -->
+      <header id="topHeader" class="top-oval-wrap">
+        <div class="top-oval">
+          <select id="puzzleSelect" onchange="changePuzzle()" aria-label="Puzzle type">
+            <option value="3x3">3x3</option>
+            <option value="2x2">2x2</option>
+            <option value="4x4">4x4</option>
+            <option value="5x5">5x5</option>
+            <option value="Pyraminx">Pyraminx</option>
+            <option value="Megaminx">Megaminx</option>
+            <option value="Skewb">Skewb</option>
+            <option value="Square-1">Square-1</option>
+          </select>
+          <span class="oval-sep"></span>
+          <button id="inspBadge" class="oval-chip on" onclick="toggleInspection()">15s</button>
+          <button id="phaseBadge" class="oval-chip" onclick="cyclePhases()">1P</button>
+          <button id="wallBadge" class="oval-chip" onclick="cycleWallpaper()">Live</button>
+          <button id="installIosBtn" class="oval-chip ios-dl" onclick="openInstallModal()">iOS App</button>
+          <button class="oval-icon" onclick="openSettingsModal()" aria-label="Settings">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <section id="view-timer" class="view active">
+        <div id="scrambleBlock" class="scramble-transparent">
+          <div id="scrambleMoves" class="scramble-moves">Loading scramble...</div>
+          <div class="scramble-actions">
+            <div id="cubeNet" class="net-wrap"></div>
+            <div class="card-tools">
+              <button id="eyeBtn" class="icon-btn active" onclick="toggleNet()" aria-label="Toggle cube net">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+              <button class="icon-btn" onclick="copyScramble()" aria-label="Copy scramble">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              </button>
+              <button class="icon-btn" onclick="editScramble()" aria-label="Edit scramble">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+              </button>
+              <button class="icon-btn" onclick="newScramble()" aria-label="Next scramble">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="timer-workspace">
+          <div id="timerPad" class="timer-pad">
+            <div id="ghostBar" class="ghost-delta hidden"></div>
+            <div id="timeDisplay" class="time-val">0.00</div>
+            <div id="hintText" class="timer-sub">Tap anywhere for 15s WCA inspection</div>
+            <div id="splitHint" class="split-live hidden"></div>
+          </div>
+
+          <!-- Portrait bottom / Landscape right-middle transparent stats -->
+          <div id="hudStatsWrap" class="hud-stats">
+            <div id="recentSolvesMini" class="recent-mini"></div>
+            <div class="mini-stats">
+              <span>BEST <b id="mBest">-</b></span>
+              <span>Ao5 <b id="mAo5">-</b></span>
+              <span>Ao12 <b id="mAo12">-</b></span>
+              <span>MEAN <b id="mMean">-</b></span>
+              <span>N <b id="mCount">0</b></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-solves" class="view">
+        <div class="panel solves-toolbar">
+          <div class="toolbar-row">
+            <strong id="solvesTitle">3x3 Solves</strong>
+            <div class="btn-group">
+              <button class="chip-btn accent" onclick="exportCsTimerJson()">Export JSON</button>
+              <button class="chip-btn" onclick="exportCsv()">CSV</button>
+              <label class="chip-btn file-label">Import<input type="file" accept=".json,.txt,.csv" onchange="importCsTimerFile(event)" hidden /></label>
+              <button class="chip-btn danger" onclick="clearSolves()">Clear</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel" id="solvesList">No solves yet.</div>
+      </section>
+
+      <section id="view-stats" class="view">
+        <div class="panel" id="statsPanel"></div>
+        <div class="panel">
+          <div class="panel-title">Solve Trend</div>
+          <div id="statsChart" class="chart-box"></div>
+        </div>
+      </section>
+
+      <section id="view-cases" class="view">
+        <div class="tabs-row">
+          <button class="tab-btn active" onclick="renderCases('OLL',this)">OLL</button>
+          <button class="tab-btn" onclick="renderCases('PLL',this)">PLL</button>
+          <button class="tab-btn" onclick="renderCases('F2L',this)">F2L</button>
+        </div>
+        <div id="casesList"></div>
+      </section>
+
+      <section id="view-academy" class="view">
+        <div id="academyCourses" class="course-chips"></div>
+        <div id="academyLessons"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal hidden" onclick="closeModals(event)">
+    <div class="modal-card" onclick="event.stopPropagation()">
+      <div class="modal-head">
+        <h3>Settings &amp; Wallpapers</h3>
+        <button class="icon-btn" onclick="closeModals()">✕</button>
+      </div>
+      <div class="setting-row">
+        <div>
+          <strong>Hide Time While Solving</strong>
+          <div class="muted-sub">Zen focus hides timer digits during solves</div>
+        </div>
+        <input type="checkbox" id="hideTimeToggle" onchange="toggleHideTime(this.checked)" />
+      </div>
+      <div class="setting-row">
+        <div>
+          <strong>8s &amp; 12s Voice Alerts + SFX</strong>
+          <div class="muted-sub">Sword draw start, PB slash &amp; spoken alerts</div>
+        </div>
+        <input type="checkbox" id="sfxToggle" checked onchange="toggleSfx(this.checked)" />
+      </div>
+      <div class="setting-row">
+        <div>
+          <strong>WCA 15s Inspection</strong>
+          <div class="muted-sub">Tap to start inspection before holding</div>
+        </div>
+        <input type="checkbox" id="inspToggle" checked onchange="setInspection(this.checked)" />
+      </div>
+      <div class="setting-block">
+        <strong>Wallpaper Mode</strong>
+        <div class="btn-group wrap">
+          <button class="chip-btn" onclick="setWallpaperMode('live')">Live RGB</button>
+          <label class="chip-btn file-label">Photo from Library<input type="file" accept="image/*" onchange="pickWallpaperFile('photo',event)" hidden /></label>
+          <label class="chip-btn file-label">Video Wallpaper<input type="file" accept="video/*" onchange="pickWallpaperFile('video',event)" hidden /></label>
+          <button class="chip-btn" onclick="setWallpaperMode('none')">Solid Dark</button>
+        </div>
+        <label class="slider-row">
+          <span>Wallpaper Dim</span>
+          <input type="range" id="dimSlider" min="0" max="85" value="40" oninput="setDimOpacity(this.value)" />
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- iOS Install & Download Modal -->
+  <div id="installModal" class="modal hidden" onclick="closeModals(event)">
+    <div class="modal-card" onclick="event.stopPropagation()">
+      <div class="modal-head">
+        <h3>Get ChromaCube on iOS</h3>
+        <button class="icon-btn" onclick="closeModals()">✕</button>
+      </div>
+      <p class="modal-copy">Install ChromaCube directly onto your iPhone or iPad Home Screen for offline fullscreen speedcubing with sound, voice alerts, and live/video wallpapers:</p>
+      <ol class="install-steps">
+        <li>Open this page in <strong>Safari</strong> on iPhone or iPad.</li>
+        <li>Tap the <strong>Share</strong> button at the bottom of Safari.</li>
+        <li>Scroll and tap <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.</li>
+      </ol>
+      <p class="modal-copy muted-sub">Want a sideloadable <code>.ipa</code> file instead? Download <strong>ChromaCube-iOS-unsigned.ipa</strong> from your repository's <em>GitHub Actions &rarr; Build iOS IPA</em> artifacts and install it with AltStore or Sideloadly.</p>
+      <button class="primary-btn" onclick="closeModals()">Got It</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>
